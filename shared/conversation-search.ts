@@ -58,10 +58,30 @@ export function conversationTurnAnchor(turn: ConversationTurn): string {
   return `${turn.role}|${turn.ts ?? ""}|${first?.kind ?? ""}|${head}`;
 }
 
-const plainText = (markdown: string): string => linkLabels(markdown
-  .replace(/^ {0,3}(?:```|~~~).*$/gm, "")
+const plainProse = (markdown: string): string => linkLabels(markdown
   .replace(/^ {0,3}(?:#{1,6}|>|[-*+]|\d{1,9}[.)])[ \t]+/gm, ""))
   .replace(/\*\*|`/g, "");
+
+function plainText(markdown: string): string {
+  if (!markdown.includes("```") && !markdown.includes("~~~")) return plainProse(markdown);
+  let fence: string | null = null;
+  return markdown.split("\n").map((line) => {
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (mark !== null) {
+      const run = mark[1]!;
+      const rest = line.slice(mark[0].length);
+      if (fence === null && (run[0] === "~" || !rest.includes("`"))) {
+        fence = run;
+        return "";
+      }
+      if (fence !== null && run[0] === fence[0] && run.length >= fence.length && /^[ \t\r]*$/.test(rest)) {
+        fence = null;
+        return "";
+      }
+    }
+    return fence === null ? plainProse(line) : line;
+  }).join("\n");
+}
 
 /**
  * `[label](address)` and `![alt](address)` as the label alone: what
