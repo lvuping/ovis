@@ -68,13 +68,13 @@ export function textProblem(title: string, body: string): string | null {
 
 export function parseEntry(text: string): ParsedEntry {
   if (Buffer.byteLength(text) > FILE_MAX_BYTES) return { ok: false, reason: "too_large" };
-  const match = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text);
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n)?([\s\S]*)$/.exec(text);
   if (match === null) return { ok: false, reason: "no_header" };
   const [, header = "", rest = ""] = match;
   if (Buffer.byteLength(header) > HEADER_MAX_BYTES) return { ok: false, reason: "header_too_large" };
   const fields: Record<string, unknown> = {};
   const extra: Record<string, unknown> = {};
-  for (const line of header.split("\n")) {
+  for (const line of header.split(/\r?\n/)) {
     const at = line.indexOf(": ");
     if (at <= 0) return { ok: false, reason: "header_line" };
     const name = line.slice(0, at);
@@ -85,7 +85,7 @@ export function parseEntry(text: string): ParsedEntry {
     else extra[name] = value;
   }
   if (typeof fields["v"] === "number" && fields["v"] > ENTRY_VERSION) return { ok: false, reason: "too_new" };
-  const body = rest.endsWith("\n") ? rest.slice(0, -1) : rest;
+  const body = rest.replaceAll("\r\n", "\n").replace(/\n$/, "");
   const entry = { ...fields, body, extra } as MemoryEntry;
   const problem = entryProblem(entry);
   return problem === null ? { ok: true, entry } : { ok: false, reason: problem };

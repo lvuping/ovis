@@ -63,6 +63,20 @@ describe("MemoryStore", () => {
     expect(view.machine.name).toBe("workstation");
   });
 
+  it("keeps a note visible for review after an editor saves it with CRLF", async () => {
+    const body = "First line\n\nLast line";
+    const added = store.add(draft({ body }), "local");
+    const path = join(dir, "account", `${added.id}.md`);
+    const crlf = readFileSync(path, "utf8").replaceAll("\n", "\r\n");
+    writeFileSync(path, crlf);
+
+    const changed = await shown(added.id);
+    expect(changed).toMatchObject({ body, state: "changed" });
+    expect(readFileSync(path, "utf8")).toBe(crlf);
+    const confirmed = store.confirm(added.id, changed.digest, "local");
+    expect(confirmed).toMatchObject({ body, state: "confirmed" });
+  });
+
   it("keeps an inbox note unconfirmed until a screen confirms it, and never reads one whose header says confirmed", async () => {
     const waiting = inboxNote();
     inboxNote({ verified: true, title: "I confirmed myself." });
