@@ -482,6 +482,9 @@ export async function repoDiffFile(cwd: string, params: URLSearchParams, options
     if (run.overflow) return answer(null, "too_large", file);
     if (run.stdout === "") throw new RepoDiffError("not_found", "nothing changed at that path in this comparison", 404);
     if (!run.stdout.startsWith("diff --git ")) return answer(null, "unsupported", file);
+    // Git also treats a path marked -diff as binary, even when its first bytes are all text.
+    // Its C-locale binary notice has no hunk prefix; added file contents always have one.
+    if (file.status === "untracked" && run.stdout.includes("\nBinary files ")) return answer(null, "binary", { ...file, binary: true });
     return answer(run.stdout, null, file.status === "untracked" ? { ...file, binary: false } : file);
   };
   // a branch patch is the pinned comparison's or none: HEAD is read again once the working tree has been,

@@ -131,6 +131,18 @@ describe("workspace and staged changes", () => {
     expect(parsed(answer.patch).map((file) => [file.name, file.deletionLines, file.additionLines])).toEqual([[UNICODE, ["eins\n"], ["zwei\n"]]]);
   });
 
+  it("honors Git's binary attribute for untracked files with printable contents", async () => {
+    const root = repository("untracked-attributes");
+    writeFileSync(join(root, ".gitattributes"), "*.dat -diff\n");
+    writeFileSync(join(root, "sample.dat"), "printable data\n");
+    writeFileSync(join(root, "sample.txt"), "Binary files /dev/null and b/sample.txt differ\n");
+    expect(await repoDiffFile(root, query({ path: "sample.dat" }))).toMatchObject({
+      file: { status: "untracked", binary: true }, unavailable: "binary", patch: null, truncated: false,
+    });
+    const text = await repoDiffFile(root, query({ path: "sample.txt" }));
+    expect(parsed(text.patch)[0]?.additionLines).toEqual(["Binary files /dev/null and b/sample.txt differ\n"]);
+  });
+
   it("says a binary file is binary instead of sending a patch, tracked or not", async () => {
     for (const path of ["pic.bin", "blob.bin"]) {
       const answer = await repoDiffFile(root, query({ path }));
