@@ -375,8 +375,16 @@ export function isTableSeparator(line: string): boolean {
 }
 
 function cells(line: string): string[] {
-  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
-  return trimmed.split("|").map((cell) => cell.trim());
+  const row = line.trim().replace(/^\|/, "");
+  const result: string[] = [];
+  let start = 0;
+  for (let pipe = row.indexOf("|"); pipe >= 0; pipe = row.indexOf("|", pipe + 1)) {
+    if (row[pipe - 1] === "\\") continue;
+    result.push(row.slice(start, pipe));
+    start = pipe + 1;
+  }
+  if (start < row.length || result.length === 0) result.push(row.slice(start));
+  return result.map((cell) => cell.trim().replace(/\\\|/g, "|"));
 }
 function lineAt(lines: string[], index: number): string {
   return lines[index] ?? "";

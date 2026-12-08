@@ -115,6 +115,25 @@ describe("parseMarkdown", () => {
     const [table] = parseMarkdown("| Name | Value |\n| --- | --- |\n| a | b |");
     expect(table).toMatchObject({ type: "table", header: [[{ value: "Name" }], [{ value: "Value" }]], rows: [[[{ value: "a" }], [{ value: "b" }]]] });
   });
+
+  it("keeps escaped pipes in table cells, including the last cell without an outer pipe", () => {
+    const [table] = parseMarkdown([
+      "| Pattern \\| alias | Result |",
+      "| --- | --- |",
+      "| `cat \\| sort` | sorted |",
+      "edge | ends with \\|",
+      "| | |",
+    ].join("\n"));
+    expect(table).toEqual({
+      type: "table",
+      header: [[{ type: "text", value: "Pattern | alias" }], [{ type: "text", value: "Result" }]],
+      rows: [
+        [[{ type: "code", value: "cat | sort" }], [{ type: "text", value: "sorted" }]],
+        [[{ type: "text", value: "edge" }], [{ type: "text", value: "ends with |" }]],
+        [[], []],
+      ],
+    });
+  });
 });
 
 describe("inline markdown", () => {
