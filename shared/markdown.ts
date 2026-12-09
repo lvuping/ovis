@@ -396,6 +396,7 @@ function parseTable(lines: string[], start: number, within = 0): { block: Markdo
   return { block: { type: "table", header, rows }, next: index };
 }
 
+const ATX_HEADING = /^ {0,3}(#{1,6})(?=[ \t]|$)/;
 const FENCE_CLOSE = /^\s{0,3}(`{3,})\s*$/;
 const ITEM_FENCE_CLOSE = /^\s*(`{3,})\s*$/;
 
@@ -406,7 +407,7 @@ function closesFence(line: string, length: number, indented: boolean): boolean {
 
 function startsBlock(lines: string[], index: number, html = false, visualizations = false): boolean {
   const line = lines[index] ?? "";
-  return (visualizations && visualizationReference(line) !== null) || (html && startsHtml(line)) || /^\s*(?:\\\[|\$\$)/.test(line) || /^\s{0,3}```/.test(line) || /^#{1,6}\s+/.test(line) || /^\s*>/.test(line) || /^(?:\s*[-*_]){3,}\s*$/.test(line) || listLine.test(line)
+  return (visualizations && visualizationReference(line) !== null) || (html && startsHtml(line)) || /^\s*(?:\\\[|\$\$)/.test(line) || /^\s{0,3}```/.test(line) || ATX_HEADING.test(line) || /^\s*>/.test(line) || /^(?:\s*[-*_]){3,}\s*$/.test(line) || listLine.test(line)
     || startsTable(lines, index);
 }
 
@@ -804,9 +805,12 @@ export function parseMarkdown(source: string, depth = 0, html = false, visualiza
       continue;
     }
 
-    const heading = /^(#{1,6})\s+(.+)$/s.exec(line);
+    const heading = ATX_HEADING.exec(line);
     if (heading !== null) {
-      blocks.push({ type: "heading", level: (heading[1] ?? "#").length as 1 | 2 | 3 | 4 | 5 | 6, content: parseInline(heading[2] ?? "") });
+      let end = line.length;
+      while (line[end - 1] === " " || line[end - 1] === "\t") end -= 1;
+      const text = line.slice(heading[0].length, end).replace(/(?<=[ \t])#+$/, "").trim();
+      blocks.push({ type: "heading", level: heading[1]!.length as 1 | 2 | 3 | 4 | 5 | 6, content: parseInline(text) });
       index += 1;
       continue;
     }

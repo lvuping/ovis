@@ -10,6 +10,18 @@ import { SettingsProvider } from "./settings.ts";
 import { FOLD_CODE_AFTER_LINES, FOLD_OUTPUT_CHARS, FOLDED_CODE_LINES, foldCode, foldToolOutput, healStreamingMarkdown, inlineMarks, isTableSeparator, mathNestsTooDeep, parseInline, parseMarkdown, safeMarkdownHref, shownText, trimUrl, type InlineNode, type ListBlock, type MarkdownBlock, markdownFileTarget } from "../../shared/markdown.ts";
 
 describe("parseMarkdown", () => {
+  it("reads ATX heading markers in chat without showing closing hashes", () => {
+    const blocks = parseMarkdown("Intro\n  ## Release ###  \n### C#\n#\n#### ####\n#word");
+    expect(blocks).toEqual([
+      { type: "paragraph", lines: [[{ type: "text", value: "Intro" }]] },
+      { type: "heading", level: 2, content: [{ type: "text", value: "Release" }] },
+      { type: "heading", level: 3, content: [{ type: "text", value: "C#" }] },
+      { type: "heading", level: 1, content: [] },
+      { type: "heading", level: 4, content: [] },
+      { type: "paragraph", lines: [[{ type: "text", value: "#word" }]] },
+    ]);
+  });
+
   it("renders inline and display math while leaving fenced code untouched", async () => {
     await loadKatex();
     const languages = Object.getOwnPropertyDescriptor(navigator, "languages");
