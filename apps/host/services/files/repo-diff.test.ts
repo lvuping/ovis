@@ -131,6 +131,18 @@ describe("workspace and staged changes", () => {
     expect(parsed(answer.patch).map((file) => [file.name, file.deletionLines, file.additionLines])).toEqual([[UNICODE, ["eins\n"], ["zwei\n"]]]);
   });
 
+  it("uses Git's binary classification for an empty untracked file", async () => {
+    const dir = repository("empty-binary-attribute");
+    writeFileSync(join(dir, ".gitattributes"), "*.dat -diff\n");
+    for (const path of ["empty.dat", "empty.txt"]) writeFileSync(join(dir, path), "");
+    expect(await repoDiffFile(dir, query({ path: "empty.dat" }))).toMatchObject({
+      file: { binary: true }, patch: null, unavailable: "binary",
+    });
+    expect(await repoDiffFile(dir, query({ path: "empty.txt" }))).toMatchObject({
+      file: { binary: false }, patch: expect.stringContaining("new file mode"), unavailable: null,
+    });
+  });
+
   it("honors Git's binary attribute for untracked files with printable contents", async () => {
     const root = repository("untracked-attributes");
     writeFileSync(join(root, ".gitattributes"), "*.dat -diff\n");
