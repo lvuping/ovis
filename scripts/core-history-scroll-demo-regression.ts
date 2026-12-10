@@ -7,11 +7,11 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import type { Page } from "playwright-core";
-import panes from "../site/demo/fixtures/panes.json";
+import panes from "../apps/web/site/demo/fixtures/panes.json";
 import { withDemoBrowser } from "./demo-browser.ts";
 import { appFaces } from "./app-faces.ts";
-import { CLEAR_HISTORY } from "../server/herdr-core/attach-session.ts";
-import { SUPPORTED_ENTRIES } from "../src/lib/themes.generated.ts";
+import { CLEAR_HISTORY } from "../apps/host/herdr-core/attach-session.ts";
+import { SUPPORTED_ENTRIES } from "../apps/web/src/lib/themes.generated.ts";
 import { openLens } from "./header-lens.ts";
 
 interface Frame { type: string; pane_id?: string; data?: string; features?: string[] }
@@ -597,6 +597,36 @@ await withDemoBrowser({ tempPrefix: "herdr-core-history-demo-", afterTransport: 
       await page.touchscreen.tap(row.x + 10, row.y + row.height / 2);
       assert.deepEqual(await reads(), ["readText", "readText"], "the completed double-tap reads once");
       console.log("PASS only Paste and the completed terminal double-tap reach the native clipboard reader");
+    } finally {
+      await context.close();
+    }
+  }
+  {
+    // a phone browser's own clipboard behind the key bar's Paste: read in the tap; a refusal is a passing note, not a banner over the output
+    const context = await newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      const page = await context.newPage();
+      await page.addInitScript(() => localStorage.setItem("ovis:settings", JSON.stringify({
+        language: "en", terminalInputMode: "direct", keyBarItems: [{ type: "control", control: "paste" }],
+      })));
+      await page.goto(`${baseUrl}?pane=${encodeURIComponent(panes.shell)}&view=terminal&server=core`);
+      await page.locator(".conn-live").waitFor();
+      await showsNewest(page);
+      const pasteKey = page.locator('.pane-frame.is-current [data-key="paste"]');
+      await page.evaluate(() => navigator.clipboard.writeText("web-paste-fixture"));
+      await pasteKey.tap();
+      await page.waitForFunction(() => JSON.stringify(window.historyFixture.inputs).includes("web-paste-fixture"), undefined, { timeout: 5000 });
+      await context.clearPermissions();
+      const sent = (await inputs(page)).length;
+      await pasteKey.tap();
+      const note = page.locator(".pane-frame.is-current .terminal-banners .terminal-banner", { hasText: /keyboard's own paste|this site's settings/ });
+      await note.waitFor({ timeout: 5000 });
+      assert.equal(await note.locator("button").count(), 0, "a refused read asks for no tap to go away");
+      assert.equal(await note.evaluate((el) => getComputedStyle(el).pointerEvents), "none", "a tap on the terminal under the note reaches the terminal");
+      await note.waitFor({ state: "detached", timeout: 5000 });
+      assert.equal((await inputs(page)).length, sent, "a refused read types nothing");
+      console.log("PASS the key bar's Paste reads a phone browser's clipboard in the tap, and a refused read only passes a note");
     } finally {
       await context.close();
     }

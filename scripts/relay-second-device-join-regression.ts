@@ -17,15 +17,15 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
-import { FakeAccountService } from "../shared/account-service-fake.ts";
-import { generateKeyPair } from "../shared/relay-e2ee.ts";
-import { loadLanguage, translate } from "../src/lib/i18n.ts";
-import { deriveServerId } from "../shared/relay-server-proof.ts";
+import { FakeAccountService } from "../packages/mux/account-service-fake.ts";
+import { generateKeyPair } from "../packages/mux/relay-e2ee.ts";
+import { loadLanguage, translate } from "../apps/web/src/lib/i18n.ts";
+import { deriveServerId } from "../packages/crypto/relay-server-proof.ts";
 import { chromePath } from "./chrome-path.ts";
 import { servePagesSite } from "./pages-static.ts";
 import { closeMarked, whileOpen } from "./relay-qa-teardown.ts";
 
-// the page shows Korean in some runs: its dictionary loads on demand (src/lib/i18n.ts)
+// the page shows Korean in some runs: its dictionary loads on demand (apps/web/src/lib/i18n.ts)
 await loadLanguage("ko");
 
 const APP = "https://app.ovis.sh";
@@ -53,7 +53,7 @@ const built = shellDir === null ? mkdtempSync(join(tmpdir(), "ovis-second-device
 let code = 0;
 try {
   if (built !== null) {
-    const build = Bun.spawn([process.execPath, "--bun", join(root, "node_modules/.bin/vite"), "build", "--mode", "shell", "--outDir", built, "--emptyOutDir", "--logLevel", "warn"], {
+    const build = Bun.spawn([process.execPath, "--bun", join(root, "node_modules/.bin/vite"), "build", "apps/web", "--mode", "shell", "--outDir", built, "--emptyOutDir", "--logLevel", "warn"], {
       cwd: root, env: process.env, stdin: "ignore", stdout: "inherit", stderr: "inherit",
     });
     if (await build.exited !== 0) fail("the shell build failed");
@@ -99,7 +99,7 @@ try {
           }
           await route.fulfill({ status: answer.status, headers: { ...Object.fromEntries(answer.headers), ...cors }, body: Buffer.from(await answer.arrayBuffer()) });
         });
-        await context.routeWebSocket(/.*/, (ws) => { ws.close(); });
+        await context.routeWebSocket(/.*/, async (ws) => { await ws.close(); });
         await context.addInitScript(({ theme, language }) => { localStorage.setItem("ovis:settings", JSON.stringify({ theme, language })); }, { theme, language });
         const page = await context.newPage();
         page.setDefaultTimeout(20_000);

@@ -3,18 +3,18 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright-core";
-import panes from "../site/demo/fixtures/panes.json";
+import panes from "../apps/web/site/demo/fixtures/panes.json";
 import { appContext } from "./app-context.ts";
 import { buildDemoApp } from "./demo-build.ts";
 import { DEMO_FILE_PREVIEW_SCRIPT } from "./demo-file-preview.ts";
 import { openSettingsFolds, openSettingsPage, pressInSettings, sheetRisen, themeSide } from "./settings-page.ts";
 import { PAGES, SETTINGS, closeSettings, dialogOf, historyHolds, openSettings } from "./settings-pages-harness.ts";
-import { KO } from "../src/lib/i18n.ko.ts";
-import { JA } from "../src/lib/i18n.ja.ts";
-import { ZH } from "../src/lib/i18n.zh.ts";
-import { terminalTheme, VOICE_LANGUAGE_STORAGE_KEY } from "../src/lib/settings.ts";
-import { rowFor, THEME_IDS, type ThemeId } from "../src/lib/themes.ts";
-import baseline from "../src/lib/themes.legacy-baseline.json";
+import { KO } from "../apps/web/src/lib/i18n.ko.ts";
+import { JA } from "../apps/web/src/lib/i18n.ja.ts";
+import { ZH } from "../apps/web/src/lib/i18n.zh.ts";
+import { terminalTheme, VOICE_LANGUAGE_STORAGE_KEY } from "../apps/web/src/lib/settings.ts";
+import { rowFor, THEME_IDS, type ThemeId } from "../apps/web/src/lib/themes.ts";
+import baseline from "../apps/web/src/lib/themes.legacy-baseline.json";
 import { comboKey, LEGACY_COMBOS } from "./theme-baseline.ts";
 import { openLens } from "./header-lens.ts";
 import { checkChromeTmpdir } from "./chrome-path.ts";
@@ -438,7 +438,7 @@ try {
               const active = menu?.querySelector('[aria-selected="true"]');
               if (!menu || !active) return false;
               const box = menu.getBoundingClientRect(), row = active.getBoundingClientRect();
-              return active === [...menu.querySelectorAll('[role="option"]')].at(-1) && active.textContent?.includes("terminal-setup") && row.top >= box.top && row.bottom <= box.bottom;
+              return active === [...menu.querySelectorAll('[role="option"]')].at(-1) && active.textContent?.includes("vim") && row.top >= box.top && row.bottom <= box.bottom;
             });
             await page.evaluate(async () => {
               const box = document.querySelector<HTMLTextAreaElement>(".composer-text")!;
@@ -470,8 +470,8 @@ try {
             await page.evaluate(() => dispatchEvent(new Event("release-frames")));
             await page.keyboard.type("b");
             assert.equal(await composer.inputValue(), "/pr-comments ab");
-            await composer.fill("/rln");
-            await menu.getByRole("option").filter({ hasText: "release-notes" }).waitFor();
+            await composer.fill("/lgo");
+            await menu.getByRole("option").filter({ hasText: "logout" }).waitFor();
             assert.equal(await menu.getByRole("option").count(), 1);
             await composer.fill("");
             console.log(`PASS fuzzy commands and offscreen keyboard selection (${width}px)`);
@@ -770,7 +770,7 @@ try {
       console.log("CLEANUP browser closed");
     }
   } finally {
-    server.stop(true);
+    await server.stop(true);
     console.log("CLEANUP loopback demo server stopped");
   }
 } finally {
