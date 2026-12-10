@@ -67,8 +67,8 @@ curl -fsSL https://ovis.sh/install.sh | sh
 It does, in order, only what is not done yet:
 
 - **herdr.** [herdr](https://github.com/herdrdev/herdr) 0.9.0+, installed when it is missing, for your user only and without sudo, into `~/.local/bin`.
-- **The app**: the latest release's compiled server, in `~/.local/share/ovis`, taken only once the release's signature and checksums verify. It needs no Bun or Node. It runs as a herdr plugin, which herdr starts along with itself, on `127.0.0.1:7317`, following the socket of the current herdr session. Terminals run on the Rust PTY host each release ships; where it cannot run, panes are mirrored, and the server's log says why. `OVIS_REF=<branch>` or `OVIS_FROM_SOURCE=1` installs from source instead, with Bun (into `~/.bun`).
-- **herdr, running.** When herdr is not running, the installer starts its server headless, and the app with it, and sets up what starts herdr again: on a Linux PC used without a desktop, the user service `ovis-herdr` (`systemctl --user`), where lingering is on or can be turned on without a password, so herdr starts at boot and runs after you log out; on a Mac, the `sh.ovis.herdr-server` LaunchAgent the [Mac app](../app/mac/README.md) sets up too, at login. Elsewhere (no lingering, a Linux desktop, no service manager, or `--no-service` / `OVIS_NO_SERVICE=1`), it starts herdr once, sets up nothing, and its last lines say what starts herdr after a restart. The service never stops herdr, and terminals herdr opens get its environment: your PATH as the installer saw it, not what your login profile exports. A herdr that already runs is left as it is. The [Uninstall](#uninstall) steps remove the service.
+- **The app**: the latest release's compiled server, in `~/.local/share/ovis`, taken only once the release's signature and checksums verify. It needs no Bun or Node. The installer links it into herdr, which starts it along with itself, on `127.0.0.1:7317`, following the socket of the current herdr session. Terminals run on the Rust PTY host each release ships; where it cannot run, panes are mirrored, and the server's log says why. `OVIS_REF=<branch>` or `OVIS_FROM_SOURCE=1` installs from source instead, with Bun (into `~/.bun`).
+- **herdr, running.** When herdr is not running, the installer starts its server headless, and the app with it, and sets up what starts herdr again: on a Linux PC used without a desktop, the user service `ovis-herdr` (`systemctl --user`), where lingering is on or can be turned on without a password, so herdr starts at boot and runs after you log out; on a Mac, the `sh.ovis.herdr-server` LaunchAgent, at login. Elsewhere (no lingering, a Linux desktop, no service manager, or `--no-service` / `OVIS_NO_SERVICE=1`), it starts herdr once, sets up nothing, and its last lines say what starts herdr after a restart. The service never stops herdr, and terminals herdr opens get its environment: your PATH as the installer saw it, not what your login profile exports. A herdr that already runs is left as it is. The [Uninstall](#uninstall) steps remove the service.
 - **The phone address.** When Tailscale runs on this PC, it serves the app to your tailnet (`tailscale serve`, see [On your phone](#on-your-phone)), tells you the command that undoes it, and prints the address as a QR code. Without Tailscale, it says what to set up.
 - **The app in your browser.** On a new install, on a PC with a desktop, it opens `http://127.0.0.1:7317`: click **Install** in the address bar to add the app. In CI, over SSH, or with `OVIS_NO_OPEN=1` it prints the address instead; over SSH, with the tunnel to run from your own computer, `ssh -L 7317:127.0.0.1:7317 <this-pc>`.
 
@@ -79,13 +79,7 @@ Run it again at any time, for example after setting up Tailscale: it keeps what 
 
 **On Windows** (x64), in PowerShell: `irm https://ovis.sh/install.ps1 | iex`. It needs Git for Windows, installs herdr when it is missing and the release's compiled server, for your user only, with no administrator and no Bun. Where herdr is not running, it starts herdr's server with no window, and the app with it, and sets herdr to start at your sign-in (**Ovis** in Task Manager's Startup apps). Signing out of Windows ends herdr with every terminal in it; lock the PC instead. `-Help` lists its options; [INSTALL.md](../INSTALL.md) describes them.
 
-**The plugin alone**, when herdr and Bun are there already: it runs the release's compiled server, checked against the release's signed manifest. Choose the plugin's **Phone setup** action inside herdr to see the address, QR and a pairing code.
-
-```bash
-herdr plugin install ovis-sh/ovis
-```
-
-**From a checkout:**
+**From a checkout**, for developing Ovis:
 
 ```bash
 git clone https://github.com/ovis-sh/ovis.git
@@ -119,25 +113,24 @@ how many are still working or waiting for you.
 
 ### The desktop app
 
-The desktop app carries everything Ovis needs: the Ovis server, herdr-core (`hc`) for its terminals, and Bun to run the server. Nothing else has to be installed, neither herdr nor the plugin.
+The desktop app carries everything Ovis needs: the Ovis server, herdr-core (`hc`) for its terminals, and Bun to run the server. Nothing else has to be installed, not even herdr.
 
 - **Mac:** [Apple silicon](https://ovis.sh/Ovis-mac-arm64.dmg) or [Intel](https://ovis.sh/Ovis-mac-x64.dmg); drag it to **Applications**.
 - **Windows (x64):** [Ovis-win-x64.exe](https://ovis.sh/Ovis-win-x64.exe); run it. If Windows shows **Windows protected your PC**, choose **More info** → **Run anyway**.
 - **Linux:** on Debian or Ubuntu, the `.deb` for [x64](https://ovis.sh/Ovis-linux-x64.deb) or [arm64](https://ovis.sh/Ovis-linux-arm64.deb) (`sudo apt install ./Ovis-linux-*.deb`); elsewhere the AppImage, [x64](https://ovis.sh/Ovis-linux-x64.AppImage) or [arm64](https://ovis.sh/Ovis-linux-arm64.AppImage) (`chmod +x Ovis-linux-*.AppImage`).
 
-Its terminals are its own. The app starts a herdr-core of its own (the session `ovis`), apart from herdr's sessions and from the Herdr app's terminals, so it shows neither of those: to see them in Ovis, install with the one line above instead ([Herdr app terminals](#herdr-app-terminals)). Closing the window leaves Ovis running in the tray, so a phone or a browser keeps reaching it; **Quit Ovis** there stops the server, and the terminals keep running for the next start. A phone connects as with any other install ([On your phone](#on-your-phone)). [app/electron/README.md](../app/electron/README.md) has the rest: where the app keeps its files, its tray menu and its updates.
+Its terminals are its own. The app starts a herdr-core of its own (the session `ovis`), apart from herdr's sessions and from the Herdr app's terminals, so it shows neither of those: to see them in Ovis, install with the one line above instead ([Herdr app terminals](#herdr-app-terminals)). Closing the window leaves Ovis running in the tray, so a phone or a browser keeps reaching it; **Quit Ovis** there stops the server, and the terminals keep running for the next start. A phone connects as with any other install ([On your phone](#on-your-phone)). [apps/desktop/README.md](../apps/desktop/README.md) has the rest: where the app keeps its files, its tray menu and its updates.
 
 ### In a terminal
 
-**The phone address, again:** run the one-line installer again. On a PC where the app is installed it installs nothing and prints the address and its QR code, serving the app to your tailnet first if nothing does yet. From a checkout, `bun scripts/plugin.ts phone` does the same.
+**The phone address, again:** run the one-line installer again. On a PC where the app is installed it installs nothing and prints the address and its QR code, serving the app to your tailnet first if nothing does yet. From a checkout, `bun apps/cli/plugin.ts phone` does the same.
 
-**The `ovis` command:** the installer puts it in `~/.local/bin` (on Windows, `install.ps1` puts `ovis.cmd` on your PATH). It runs the installed Ovis's own command line, so it keeps working after an update or a reinstall. An `ovis` of your own already on your PATH is left as it is, and the installer says so. From a checkout, run `bun scripts/plugin.ts <command>` instead.
+**The `ovis` command:** the installer puts it in `~/.local/bin` (on Windows, `install.ps1` puts `ovis.cmd` on your PATH). It runs the installed Ovis's own command line, so it keeps working after an update or a reinstall. An `ovis` of your own already on your PATH is left as it is, and the installer says so. From a checkout, run `bun apps/cli/plugin.ts <command>` instead.
 
 ```bash
 ovis           # at a terminal with a running herdr-core: its terminals; otherwise: ovis status
 ovis tui       # herdr-core's terminals in this terminal, with herdr's keys (Linux and macOS)
 ovis login     # add this PC to your Ovis account (also: ovis add): sign in, type yes, then press Add on your phone
-ovis join --invite-file ./ovis-invite.txt   # the same with an invite line you already have (your file's path), no sign-in here
 ovis logout    # take this PC out of its account: Revoke all (code-paired devices too), after a typed yes
 ovis pair      # a pairing code (--relay: the relay's code, renewed until Ctrl+C)
 ovis approve   # approve or decline the devices that wait to pair, or type the six digits a new phone shows
@@ -147,15 +140,15 @@ ovis --help    # every command; ovis <command> --help for one
 
 **In the desktop app**, **Settings → About → Terminal command → Add the command** puts `ovis` on your PATH (`~/.local/bin/ovis` on a Mac and Linux, the app's `cli` folder on Windows), running against the app's own server; open a new terminal window afterwards. An `ovis` another install put there is never replaced: Settings names it instead.
 
-A terminal Ovis opens needs none of this: it has the app's `ovis` first on its PATH, and its full path in `OVIS_CLI` (on a one-line install, the installer's `~/.local/bin/ovis`), so an agent typed in it runs `ovis browser` and `ovis agent call`. zsh and bash keep that folder first without any file of yours being changed; in another shell, `"$OVIS_CLI"` still works.
+A terminal Ovis opens needs none of this: it has the app's `ovis` first on its PATH, and its full path in `OVIS_CLI` (on a one-line install, the installer's `~/.local/bin/ovis`), so `ovis status` and the other commands reach this app from it. zsh and bash keep that folder first without any file of yours being changed; in another shell, `"$OVIS_CLI"` still works.
 
 **A pairing code, on a PC with no browser of its own:** `ovis pair` prints the code, the address the phone opens when Tailscale serves one, and that address as a QR code. While the [Ovis relay](#through-the-ovis-relay) is online, it also prints the relay's pairing link and its QR code.
 
 **Adding the PC to your account, from its terminal:** `ovis login` signs the PC in to your Ovis account with a code you enter on any device. Whoever signs in with that code names the account the PC joins, so keep it to yourself: before anything is listed, the command shows the start of the account's id and asks you to type `yes`. Compare that id with **Settings → PCs & devices → Manage account → Account ID**, or `ovis status` on a PC you already use: another account can name its PCs like yours. `--account <id>` checks that id instead of asking, which is the way to run it where nobody can type. Then open Ovis on your phone or another PC signed in to that account: it asks **Add this PC to your account?**, and **Add** adds it. If the phone shows six digits instead, type them at the terminal, or run `ovis approve` on the PC. On Ctrl+C, or after 10 minutes without Add, it tries to take the PC off the account's list again and says what is left.
 
-To install and add in one line, give the installer `--add` (`curl -fsSL https://ovis.sh/install.sh | sh -s -- --add`, or `OVIS_ADD=1`); where nobody can answer, as when a script or a coding agent sets up a new server, also name the account (`--add --account <id>`, or `OVIS_ADD_ACCOUNT=<id>`), and the installer exits non-zero when the PC was not added. With an invite line you already have (one line, `ovis-join:1:…`, single use, 15 minutes; the Ovis apps no longer make invites), `--join-file ./ovis-invite.txt --account <id>` joins the PC with no sign-in. The line is a key: give it in a file or in `OVIS_JOIN`, since `--join <line>` puts it in the process list. On a PC other people log in to, set `OVIS_TOKEN` first ([Who counts as this PC](relay.md#a-pc-with-no-screen)).
+To install and add in one line, give the installer `--add` (`curl -fsSL https://ovis.sh/install.sh | sh -s -- --add`, or `OVIS_ADD=1`); where nobody can answer, as when a script or a coding agent sets up a new server, also name the account (`--add --account <id>`, or `OVIS_ADD_ACCOUNT=<id>`), and the installer exits non-zero when the PC was not added. On a PC other people log in to, set `OVIS_TOKEN` first ([Who counts as this PC](relay.md#a-pc-with-no-screen)).
 
-The actions start, stop and report on the server:
+The actions the installer adds to herdr start, stop and report on the server:
 
 ```bash
 herdr plugin action invoke devswha.ovis.start    # leaves a running server alone
@@ -164,7 +157,7 @@ herdr plugin action invoke devswha.ovis.phone    # visible phone setup pane
 herdr plugin action invoke devswha.ovis.stop
 ```
 
-Its PID and log live under `HERDR_PLUGIN_STATE_DIR`. For persistent settings (see [Configuration](#configuration)), add `KEY=value` lines to the `.env` or `env` file in the directory that `herdr plugin config-dir devswha.ovis` prints; `.env` wins where both set a key. The plugin's `status` prints the files it read. Protect that file if it holds a token.
+Its PID and log live under `HERDR_PLUGIN_STATE_DIR`. For persistent settings (see [Configuration](#configuration)), add `KEY=value` lines to the `.env` or `env` file in the directory that `herdr plugin config-dir devswha.ovis` prints; `.env` wins where both set a key. The `status` action prints the files it read. Protect that file if it holds a token.
 
 ### Uninstall
 
@@ -253,7 +246,7 @@ When Ovis starts Command Code 1.93.4 or later in the 1.x series on local herdr-c
 session-only `--mod` that lets a connected device answer a permission request or
 `ask_user_question` in Chat, changing no Command Code settings; **Answer in terminal**, or five
 minutes, returns a prompt to the terminal. For a `cmd` you start yourself, copy
-`integrations/cmd-session.ts` to `~/.commandcode/mods/ovis-session.ts` and restart Command Code, so
+`apps/host/integrations/cmd-session.ts` to `~/.commandcode/mods/ovis-session.ts` and restart Command Code, so
 Chat follows that session.
 
 A ring by the message box shows how much of the model's context the last request filled, with its
@@ -294,7 +287,7 @@ left ([#2314](https://github.com/ovis-sh/ovis/issues/2314)): check the Terminal 
 | **Jump across PCs** | The command palette (Mod+Shift+K) searches all connected PCs at once by PC, workspace, branch, tab, pane title or agent kind, finds Settings pages and actions by related words (try `theme`), and browses folders from a path such as `~/`. |
 | **See each PC's load** | The status bar shows the selected PC's CPU, memory and fullest disk; click it for details. Turn it off in **Settings → PCs & devices → More settings → PC load in the status bar**. |
 | **Answer prompts** | Approval, question and plan menus become cards. Tap an option, or type its number in the composer. The server checks that the menu is still current before answering. |
-| **Compose** | `/` commands and `@` file mentions, any file or image up to 32 MB attached by path, and a draft per pane. Send during work schedules a next-turn message; its ↑ Send now sends it at once. A terminal-only command opens the pane's terminal over the chat, with **Back to Chat** and **Keep Terminal**. `/resume` opens **Earlier sessions…**. [Agent commands in Chat](agent-commands.md) explains where each agent's commands come from. |
+| **Compose** | `/` commands and `@` file mentions, any file or image up to 32 MB attached by path, and a draft per pane. Send during work schedules a next-turn message; its ↑ Send now sends it at once. `/resume` opens **Earlier sessions…**. [Agent commands in Chat](agent-commands.md) explains where each agent's commands come from. |
 | **Follow every agent** | Live Working / Needs you / Done / Ready / Background status for all panes, and alerts when an agent needs input, finishes or its terminal ends. |
 | **Open what agents make** | A file path in an answer opens in a viewer (images, video, audio, PDF, text), or find it with **Browse files**, and download it to your phone. A link with `:line` or `#L12` opens at that line. |
 | **Edit a text file** | Off by default: turn on **Settings → Chat → File viewer → Edit text files** on this device. A UTF-8 text file under the pane's folder, up to 1 MB, then shows **Edit file**; **Save** asks once more, and writes nothing if the file changed on the PC since you opened it. Only a device that drives the PC can edit, never a file outside the pane's folder or in `.git`, and only on Linux and macOS PCs. |
@@ -432,13 +425,13 @@ Nothing new is trusted. Only a device paired with this PC can sign in on those a
 
 #### Running your own relay
 
-The relay is part of this repository ([`relay/`](../relay/README.md)) and runs anywhere Bun does. From a checkout:
+The relay is part of this repository ([`apps/relay/`](../apps/relay/README.md)) and runs anywhere Bun does. From a checkout:
 
 ```bash
-bun relay/bun.ts --port 8787 --hostname 127.0.0.1
+bun apps/relay/bun.ts --port 8787 --hostname 127.0.0.1
 ```
 
-It listens on plain HTTP, so put it behind a TLS proxy (Caddy, nginx, `tailscale serve`): the PC and phones connect to it only over `wss://`. Then set `OVIS_RELAY_URL` on the PC to its `wss://` address (see [Configuration](#configuration)) and restart Ovis. Out of the box it takes 120 new connections a minute from one address and 600 in all; behind a proxy every connection comes from the proxy's address, so raise those limits for it ([the relay's limits](relay.md#operations)). The app at `app.ovis.sh` works with it as is, since it connects to whichever relay the QR code names. A phone keeps the relay it paired through, so on a phone paired before the change, choose **Forget this PC** in the app's Settings and scan a new QR code, then revoke its old entry under **PCs & devices** on the PC. [relay/README.md](../relay/README.md#running-your-own) also covers running the relay as a Cloudflare Worker on your own account.
+It listens on plain HTTP, so put it behind a TLS proxy (Caddy, nginx, `tailscale serve`): the PC and phones connect to it only over `wss://`. Then set `OVIS_RELAY_URL` on the PC to its `wss://` address (see [Configuration](#configuration)) and restart Ovis. Out of the box it takes 120 new connections a minute from one address and 600 in all; behind a proxy every connection comes from the proxy's address, so raise those limits for it ([the relay's limits](relay.md#operations)). The app at `app.ovis.sh` works with it as is, since it connects to whichever relay the QR code names. A phone keeps the relay it paired through, so on a phone paired before the change, choose **Forget this PC** in the app's Settings and scan a new QR code, then revoke its old entry under **PCs & devices** on the PC. [apps/relay/README.md](../apps/relay/README.md#running-your-own) also covers running the relay as a Cloudflare Worker on your own account.
 
 To stop trusting `app.ovis.sh` too, host the app yourself. `bun run build:shell` builds it into `dist-shell/`. Serve that folder over HTTPS from a host that follows its `_redirects` and `_headers` files, as Cloudflare Pages does (another host needs the same rewrites and headers), and set `OVIS_RELAY_APP_URL` on the PC to its address: the PC's QR codes then open your copy. Build it from the same release as the PC's Ovis. Built with `OVIS_RELAY_URL` set to your relay (`OVIS_RELAY_URL=wss://relay.example.com bun run build:shell`), your copy also takes **Pair with a code**, the one way to pair an iPhone's Home Screen app, whose storage is apart from Safari's.
 
@@ -811,9 +804,10 @@ passed over and why: set `OVIS_HC_BIN` to the `hc` you trust, or, for an install
 offers **Switch**, which saves the choice and restarts Ovis on it. Text left unsent in one
 runtime's panes waits in **Recover unsent text**. A start that fails on the chosen runtime goes back
 to the previous one. Only a device that drives this PC can switch, and only under Ovis's own
-launcher (the herdr plugin or `bun run start`); when `OVIS_RUNTIME` is set, it decides. On Windows
+launcher (the one-line install or `bun run start`); when `OVIS_RUNTIME` is set, it decides. On Windows
 the automatic choice stays on herdr. The desktop app always serves its own bundled herdr-core, and
-Settings cannot switch it: to see herdr TUI's terminals, run Ovis as a herdr plugin instead.
+Settings cannot switch it: to see herdr TUI's terminals, install Ovis with the one-line installer
+instead.
 
 **Moving everything to herdr-core.** On a Linux or macOS PC where Ovis serves herdr's TUI through
 its own launcher and no Herdr app is installed, **Settings → Runtime** offers **Move everything to
@@ -825,7 +819,7 @@ first (checked against a pinned checksum, no sudo). [Moving herdr's session to
 herdr-core](runtime-move.md) has the details.
 
 On a Linux or macOS PC with herdr-core and no herdr, the one-line installer sets this up by itself:
-no herdr and no plugin, the release's compiled server on herdr-core, and a user service that starts
+no herdr, the release's compiled server on herdr-core, and a user service that starts
 it at login (`systemctl --user status ovis` on Linux, the `sh.ovis.server` LaunchAgent on macOS).
 See [INSTALL.md](../INSTALL.md#2-choose-the-install-method).
 
@@ -858,14 +852,14 @@ See [INSTALL.md](../INSTALL.md#2-choose-the-install-method).
 
 ## Configuration
 
-The `HERDR_WEB_*` names these settings had before Ovis took its name (`HERDR_WEB_UI_REF` for `OVIS_REF`) still work; where both are set, the `OVIS_*` one wins.
+The `HERDR_WEB_*` names these settings had before Ovis took its name (`HERDR_WEB_UI_REF` for `OVIS_REF`) are renamed once, the first time Ovis starts through the plugin or the `ovis` command after the update: in the plugin's `env` and `.env` files the line is rewritten in place (the old file is kept beside it as `.bak`), and one set anywhere else, such as a shell or a service unit, is used for that start and written to the plugin's `env` file. A server started directly (`bun run server`, or a service unit that runs it) reads an old name it is started with but writes it nowhere, so rename the setting in that unit or shell yourself before you remove the old name. Where both names are set, the `OVIS_*` one wins and nothing is rewritten.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | Bind address. Use `0.0.0.0` or a LAN address only with `OVIS_TOKEN` set or once a device is paired: until then that address is open to any other device that reaches it (see [Access and safety](#access-and-safety)) |
-| `PORT` | `7317` | HTTP and WebSocket port. Left unset, the plugin takes the next of 17317, 27317, 37317 and 47317 when 7317 cannot be opened, keeps that port for later starts, and the installer and the **Ovis status** action print the address. A port set here is never changed |
-| `HERDR_SOCKET` | `~/.config/herdr/herdr.sock` | herdr socket for API calls and terminal attach; for a named session, `~/.config/herdr/sessions/<name>/herdr.sock`. A plugin install follows the socket of the herdr session that starts it, unless this is set in the plugin's config |
-| `HERDR_RPC_COUNT` | unset (off) | `1` counts the server's requests to herdr's socket API per method and writes the tally as one line on standard error when the server exits cleanly (a plugin install keeps it in its server log). The counts are sent nowhere |
+| `PORT` | `7317` | HTTP and WebSocket port. Left unset, the one-line install takes the next of 17317, 27317, 37317 and 47317 when 7317 cannot be opened, keeps that port for later starts, and the installer and the **Ovis status** action print the address. A port set here is never changed |
+| `HERDR_SOCKET` | `~/.config/herdr/herdr.sock` | herdr socket for API calls and terminal attach; for a named session, `~/.config/herdr/sessions/<name>/herdr.sock`. The one-line install follows the socket of the herdr session that starts it, unless its settings file sets this ([In a terminal](#in-a-terminal)) |
+| `HERDR_RPC_COUNT` | unset (off) | `1` counts the server's requests to herdr's socket API per method and writes the tally as one line on standard error when the server exits cleanly (the one-line install keeps it in its server log). The counts are sent nowhere |
 | `OVIS_TOKEN` | unset | Shared token for scripts and proxies. Once set, every client that is not a paired device needs it, this computer and your own Tailscale login included |
 | `OVIS_LAN_HTTPS_PORT` | unset (off) | Opens an HTTPS listener on this port for devices on the same network, beside the main one; only the token or a paired device gets in there (see [On your LAN over HTTPS](#on-your-lan-over-https)) |
 | `OVIS_LAN_HTTPS_HOST` | unset (every private IPv4 address) | The one IPv4 address that listener binds instead; `0.0.0.0` only when written |
@@ -897,14 +891,16 @@ The `HERDR_WEB_*` names these settings had before Ovis took its name (`HERDR_WEB
 
 ## Updates
 
-`bun run start` and the plugin look for a newer **release** 10 seconds after start and then every 5 minutes. A release is a `vX.Y.Z` tag ([changelog](../CHANGELOG.md)); commits between releases never reach installs. When a new version is out, a line under the header names it, and its **Update** button installs it and shows the install's steps; **Settings → About** has the same controls and the full error when an install fails. The release's notes are there too, under **What's new**, in the app's language, with **Show every change** opening that release's changelog. After the update and the reload, the line says which version now runs until you close it, and **Settings → About** keeps the notes under **What the last update brought**. To install releases without asking, set `OVIS_AUTO_UPDATE=1`.
+The one-line install on Linux and macOS, and `bun run start`, look for a newer **release** 10 seconds after start and then every 5 minutes. A release is a `vX.Y.Z` tag ([changelog](../CHANGELOG.md)); commits between releases never reach installs. When a new version is out, a line under the header names it, and its **Update** button installs it and shows the install's steps; **Settings → About** has the same controls and the full error when an install fails. The release's notes are there too, under **What's new**, in the app's language, with **Show every change** opening that release's changelog. After the update and the reload, the line says which version now runs until you close it, and **Settings → About** keeps the notes under **What the last update brought**. To install releases without asking, set `OVIS_AUTO_UPDATE=1`.
 
 An update is installed beside the running server, which keeps serving meanwhile: on Linux and macOS, the compiled server the one-line installer put in place downloads the new release's server and checks its signature, and a source install builds and typechecks the release in a private checkout. The new server must pass a health check, or the previous one comes back. herdr and your agents keep running, and a **Reload app** notice lets you save drafts before the new frontend loads.
 
-After a herdr plugin reinstall, or a `git pull` and a build, in the checkout the app runs from, reloading the page cannot bring the update in: the server keeps running its old code. The page says so in place of the **Reload app** notice and asks you to restart Ovis on the PC:
+On Windows, the one-line install of the compiled server does not update itself: **Settings → About** says to run the installer again (`irm https://ovis.sh/install.ps1 | iex`), which stops the running server, puts the new release in its place and starts it.
+
+After a `git pull` and a build in the checkout the app runs from, reloading the page cannot bring the update in: the server keeps running its old code. The page says so in place of the **Reload app** notice and asks you to restart Ovis on the PC. On herdr-core, the one-line install restarts with `ovis stop`, then `ovis start`; on herdr, with its actions in herdr:
 
 ```sh
-herdr plugin action invoke devswha.ovis.stop    # plugin install
+herdr plugin action invoke devswha.ovis.stop
 herdr plugin action invoke devswha.ovis.start
 herdr plugin action invoke devswha.ovis.stop-windows    # on Windows
 herdr plugin action invoke devswha.ovis.start-windows
@@ -912,7 +908,7 @@ herdr plugin action invoke devswha.ovis.start-windows
 
 From a checkout, stop `bun run start` and run it again.
 
-A source install updates only from a clean checkout: `main`, or herdr's plugin checkout. Local changes block an update, and they are never overwritten. More in [app updates](app-updates.md).
+A source install updates only from a clean checkout: `main`, or the one the installer made. Local changes block an update, and they are never overwritten. More in [app updates](app-updates.md).
 
 ### Beta builds
 
@@ -945,7 +941,7 @@ This is for Linux and macOS. On Windows, and for a remote PC, update herdr on th
 
 The app tells its maintainer how many installs there are, which versions they run, which countries the messages come from, which app settings people choose and how often the app's buttons are used. It sends one message when it is first installed and one each time it runs a new version, plus a daily active message and, once that day has ended, a counts message, both described below. The first time you open the app, a line under the header says so. Tapping its text opens **Settings → About → Anonymous usage counts** with its switch, and **Turn off** on the line turns the counts off in one tap. Nothing is sent or kept before that line has been shown, but the random install ID, made on this PC. The first message waits ten minutes after it, so turning the switch off there stops it. An existing choice to turn counts off stays off.
 
-A message holds the event (`install` or `update`), a random ID made on this PC, the app's version and the version an update replaced, the OS and CPU architecture, how the app was installed (herdr plugin, `bun run start`, or `bun run server`), the terminal runtime its server serves (`herdr` or `herdr-core`), and an allowlisted `settings` snapshot. The snapshot contains actual choices for appearance, terminal and chat behavior, notifications, language, voice controls, usage-meter display and the file viewer, including defaults. Custom fonts, shortcuts, key-bar layouts, quick replies and the usage meters' account order are represented by customization flags, not their text, key combinations or account names; quick replies and hidden usage accounts also have counts. Account identifiers and the order itself, paths, addresses, credentials, commands, terminal content, conversations and files are not collected.
+A message holds the event (`install` or `update`), a random ID made on this PC, the app's version and the version an update replaced, the OS and CPU architecture, how the app is started (by herdr, by `bun run start`, or by `bun run server`), the terminal runtime its server serves (`herdr` or `herdr-core`), and an allowlisted `settings` snapshot. The snapshot contains actual choices for appearance, terminal and chat behavior, notifications, language, voice controls, usage-meter display and the file viewer, including defaults. Custom fonts, shortcuts, key-bar layouts, quick replies and the usage meters' account order are represented by customization flags, not their text, key combinations or account names; quick replies and hidden usage accounts also have counts. Account identifiers and the order itself, paths, addresses, credentials, commands, terminal content, conversations and files are not collected.
 
 The daily active message goes out at most once per UTC day on which the app is opened in a browser, dated with that day even when it goes out later, and again the same day only when a new kind of coding agent shows up or, at most once an hour, when the day's usage below changed. It holds the event (`active`), the day, the random ID, the app's version, the OS and CPU architecture, how the app was installed, the terminal runtime, `harnesses`: the kinds of coding agents running in herdr panes, taken from a fixed list (such as `claude` or `codex`), with any other agent counted as `other`, and `usage`:
 
@@ -953,13 +949,13 @@ The daily active message goes out at most once per UTC day on which the app is o
 - how those screens reached this PC (from this PC itself, the local network, Tailscale, Funnel, a device paired through the Ovis relay, Portal or another proxy; only those words, never an address, a Portal name or a relay ID);
 - three counts: prompt answers sent from the app, pane alerts that reached a device, and pane alerts tapped;
 - `agents`: for each kind of agent seen that day, the most of its panes seen at one visit, split into the ones this Ovis server started (`ovis`) and the rest (`other`), and the versions its sessions named, as major.minor only and at most four (only Claude Code, Codex and OpenCode, whose session records say it);
-- `answers`: how the day's answers to agents' questions and approvals went, each as a range (1: 1-2 times, 2: 3-9, 3: 10-29, 4: 30 or more): `native` (through the agent's own service, hook, extension or ACP keeper, with no keys), `record` (keys for a card read from the agent's session record), `screen` (keys for a card read off the screen), and `terminal` (a wait the agent reported ended with no answer from the app).
+- `answers`: how the day's answers to agents' questions and approvals went, each as a range (1: 1-2 times, 2: 3-9, 3: 10-29, 4: 30 or more): `native` (through the agent's own service, hook or extension, with no keys), `record` (keys for a card read from the agent's session record), `screen` (keys for a card read off the screen), and `terminal` (a wait the agent reported ended with no answer from the app).
 
 A count made on a day the app is not opened is never sent. Pane names, paths, terminal content, which pane or agent an answer or alert was for, and the time of day are never part of the active message, and a remote PC's panes aren't included.
 
-Once a UTC day on which the app was used has ended, a counts message goes out once for that day. It holds the event (`counts`), the day, the random ID, the app's version that day, and how often the app's fixed controls were used that day, in a window at most 640 pixels wide (`narrow`) and in a wider one (`wide`) apart. Each count has a name from a fixed list (`TELEMETRY_COUNTERS` in [`shared/telemetry.ts`](../shared/telemetry.ts)): chat messages sent; the composer's Attach, voice, Paste and send, Stop, hold, slash-command, quick-reply and suggestion buttons; switches between chat and terminal, counted once under the kind of agent in the pane (from the same fixed list as `harnesses`, or `shell` for a pane with none) and once under how the switch was asked for (the header's buttons, the pane's own control, the shortcut or the command palette); some actions (new workspace, new tab, split, close pane, files, settings, sidebar) by how they were taken (a button, a menu, the shortcut or the palette); and how a PC was opened: by the account's sign-in key (`open_by_account_key`), by a pairing saved on this device (`open_by_saved_pairing`), by that saved pairing after the PC refused the account key (`open_by_saved_fallback`), or by making a new pairing (`open_by_join`). An action is counted when it is asked for and the app can act on it then. A count is sent only as a range, 1-2, 3-9, 10-29, or 30 or more, and a control not used is left out. With them goes a list of the controls that were shown that day (such as the voice button), so a control nobody saw can be told from one nobody used. Only what is pressed while the switch is on is counted, and an action on a pane only on this PC's own panes: a remote PC's panes, a watching device and a switch the app makes by itself are not. What was typed, which pane, workspace or project, what an agent said, and when in the day something was pressed are never part of it. The exact numbers stay on this PC; the message goes once, after the day has ended. It carries no country, and the receiver keeps none with it; the same day's active message, which does carry one, can be matched to it by the random ID and the day.
+Once a UTC day on which the app was used has ended, a counts message goes out once for that day. It holds the event (`counts`), the day, the random ID, the app's version that day, and how often the app's fixed controls were used that day, in a window at most 640 pixels wide (`narrow`) and in a wider one (`wide`) apart. Each count has a name from a fixed list (`TELEMETRY_COUNTERS` in [`packages/protocol/telemetry.ts`](../packages/protocol/telemetry.ts)): chat messages sent; the composer's Attach, voice, Paste and send, Stop, hold, slash-command, quick-reply and suggestion buttons; switches between chat and terminal, counted once under the kind of agent in the pane (from the same fixed list as `harnesses`, or `shell` for a pane with none) and once under how the switch was asked for (the header's buttons, the pane's own control, the shortcut or the command palette); some actions (new workspace, new tab, split, close pane, files, settings, sidebar) by how they were taken (a button, a menu, the shortcut or the palette); and how a PC was opened: by the account's sign-in key (`open_by_account_key`), by a pairing saved on this device (`open_by_saved_pairing`), by that saved pairing after the PC refused the account key (`open_by_saved_fallback`), or by making a new pairing (`open_by_join`). An action is counted when it is asked for and the app can act on it then. A count is sent only as a range, 1-2, 3-9, 10-29, or 30 or more, and a control not used is left out. With them goes a list of the controls that were shown that day (such as the voice button), so a control nobody saw can be told from one nobody used. Only what is pressed while the switch is on is counted, and an action on a pane only on this PC's own panes: a remote PC's panes, a watching device and a switch the app makes by itself are not. What was typed, which pane, workspace or project, what an agent said, and when in the day something was pressed are never part of it. The exact numbers stay on this PC; the message goes once, after the day has ended. It carries no country, and the receiver keeps none with it; the same day's active message, which does carry one, can be matched to it by the random ID and the day.
 
-The snapshot is the last one a browser reported to this server, not a list of devices or a complete picture of a person. Before a browser reports, `settings` is `null`. The receiver ([`telemetry/`](../telemetry/README.md)) keeps the event fields, the day and the country the message came from (two letters, such as `KR`, worked out by its host from the connection), and never stores your IP address or anything finer than the country. The random install ID and settings can link events from an installation; they do not guarantee anonymity.
+The snapshot is the last one a browser reported to this server, not a list of devices or a complete picture of a person. Before a browser reports, `settings` is `null`. The receiver ([`apps/telemetry/`](../apps/telemetry/README.md)) keeps the event fields, the day and the country the message came from (two letters, such as `KR`, worked out by its host from the connection), and never stores your IP address or anything finer than the country. The random install ID and settings can link events from an installation; they do not guarantee anonymity.
 
 **Settings → About → Anonymous usage counts** shows the next message exactly as it would be sent under **What is sent**, with today's counts so far, and its switch turns the counts off for this PC. Turning them off deletes everything not sent yet. Turned on again, nothing captured before is sent. `OVIS_TELEMETRY=0` or `DO_NOT_TRACK=1` in the server's environment turns them off whatever the switch says, and like the switch deletes what was not sent yet, and they are always off in CI. A remote PC's bridge sends nothing.
 
@@ -1042,7 +1038,7 @@ A React client talks to a Bun HTTP/WebSocket server.
 herdr owns the processes and the scrollback.
 
 With `OVIS_RUNTIME=herdr-core`, the server answers herdr's socket API itself from herdr-core
-(`server/herdr-core/`), through one `hc connect`, and streams the live terminals over that same
+(`apps/host/herdr-core/` uses the socket transport in `packages/hc/`), through one `hc connect`, and streams the live terminals over that same
 connection.
 
 ## FAQ
@@ -1093,5 +1089,5 @@ On Linux or WSL, several Codex panes can share one background server. If Ovis ca
 <details>
 <summary><b>The colors look too dark, or the light theme looks dark, in Samsung Internet.</b></summary>
 
-Samsung Internet has a forced dark mode that repaints every page, including one that brings its own light and dark themes, as this app does. A light theme comes out dark, and a dark one is darkened a second time: similar shades run together, and the bars of the plan meters can look empty. Turn off **Force dark mode for web content** (**웹 콘텐츠에 어두운 화면 모드 강제 적용**) in Samsung Internet's settings, or open the app in Chrome.
+Samsung Internet has a forced dark mode that repaints every page, including one that brings its own light and dark themes, as this app does. A light theme comes out dark, and a dark one is darkened a second time: similar shades run together, and the bars of the plan meters can look empty. Turn off **Force dark mode for web content** in Samsung Internet's settings, or open the app in Chrome.
 </details>

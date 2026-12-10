@@ -19,12 +19,6 @@ with GitHub or Google, then press **Add** for the PC in Ovis on a phone or compu
 account. The agent never takes a PC out of an account without asking you, never answers a question that is
 yours (an **Add**, a code, a number), and never uses `sudo`.
 
-## If you already have an invite line
-
-If you have an invite line (one line that starts with `ovis-join:1:`), add `The invite is <the line>.` to
-the message above: the PC then joins with no sign-in. The agent keeps the line out of what it shows and
-deletes its copy when it is done.
-
 ## Keeping the skill at hand
 
 An agent that reads skills from a folder finds it there by itself, so "set up Ovis on this PC" is enough:
@@ -36,4 +30,4 @@ mkdir -p ~/.claude/skills/ovis-setup && curl -fsSL https://raw.githubusercontent
 mkdir -p ~/.agents/skills/ovis-setup && curl -fsSL https://raw.githubusercontent.com/ovis-sh/ovis/main/skills/ovis-setup/SKILL.md -o ~/.agents/skills/ovis-setup/SKILL.md
 ```
 
-[INSTALL.md](../INSTALL.md) covers every other way to install, step by step.
+[INSTALL.md](../INSTALL.md) covers the same install step by step, with its options.
