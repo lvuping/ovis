@@ -66,20 +66,20 @@ function plainText(markdown: string): string {
   if (!markdown.includes("```") && !markdown.includes("~~~")) return plainProse(markdown);
   let fence: string | null = null;
   return markdown.split("\n").map((line) => {
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (mark !== null) {
-      const run = mark[1]!;
-      const rest = line.slice(mark[0].length);
-      if (fence === null && (run[0] === "~" || !rest.includes("`"))) {
-        fence = run;
-        return "";
-      }
-      if (fence !== null && run[0] === fence[0] && run.length >= fence.length && /^[ \t\r]*$/.test(rest)) {
+    if (fence !== null) {
+      const close = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(line);
+      if (close !== null && close[1]![0] === fence[0] && close[1]!.length >= fence.length) {
         fence = null;
         return "";
       }
+      return line;
     }
-    return fence === null ? plainProse(line) : line;
+    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (open !== null && (open[1]![0] === "~" || !line.slice(open[0].length).includes("`"))) {
+      fence = open[1]!;
+      return "";
+    }
+    return plainProse(line);
   }).join("\n");
 }
 

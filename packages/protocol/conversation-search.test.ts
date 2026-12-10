@@ -53,6 +53,11 @@ describe("searchableText", () => {
     expect(searchableText(user("  ```sh\r\n  # still typing"))).toContain("# still typing");
   });
 
+  it("resumes prose search after a tab-indented closing fence", () => {
+    const text = "```\n# literal\n\t```\n[After](next.md) done";
+    expect(searchableText(user(text))).toBe("\n# literal\n\nAfter done");
+  });
+
   it("reads a link as its label wherever the pattern it replaced did", () => {
     const was = (text: string): string => text.replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1");
     const marks = ["[", "]", "(", ")", "!", "\n", "a"];
