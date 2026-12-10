@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrRpc } from "../server/herdr/client.ts";
-import { contrastRatio } from "../src/lib/terminalFold.ts";
+import { herdrRpc } from "../apps/host/herdr/client.ts";
+import { contrastRatio } from "../apps/web/src/lib/terminalFold.ts";
 import { withLiveBrowser } from "./live-browser-harness.ts";
 import { shownRow, shownRows } from "./shown-rows.ts";
 
