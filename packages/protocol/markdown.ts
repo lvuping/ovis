@@ -379,7 +379,9 @@ function cells(line: string): string[] {
   const result: string[] = [];
   let start = 0;
   for (let pipe = row.indexOf("|"); pipe >= 0; pipe = row.indexOf("|", pipe + 1)) {
-    if (row[pipe - 1] === "\\") continue;
+    let from = pipe;
+    while (from > start && row[from - 1] === "\\") from--;
+    if ((pipe - from) % 2 === 1) continue;
     result.push(row.slice(start, pipe));
     start = pipe + 1;
   }
