@@ -5,9 +5,9 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, errors as playwrightErrors, type BrowserContext, type Locator, type Page, type Request } from "playwright-core";
-import { createServer } from "../server/index.ts";
-import { forgetPageMedia, PAGE_MEDIA_LIFETIME_MS, pageFileHooks, pageMediaResponse } from "../server/file-view.ts";
-import { herdrRpc, workspaceClose, workspaceCreate } from "../server/herdr/client.ts";
+import { createServer } from "../apps/host/index.ts";
+import { forgetPageMedia, PAGE_MEDIA_LIFETIME_MS, pageFileHooks, pageMediaResponse } from "../apps/host/services/files/file-view.ts";
+import { herdrRpc, workspaceClose, workspaceCreate } from "../apps/host/herdr/client.ts";
 import { openSettingsPage } from "./settings-page.ts";
 
 /**
@@ -45,7 +45,7 @@ async function fileAction(scope: Locator | Page, name: string): Promise<Locator>
 }
 import { sheetEntryLeft, sheetsSettled } from "./sheets-settled.ts";
 import { runMoreItem } from "./header-more.ts";
-import type { Machine } from "../shared/protocol.ts";
+import type { Machine } from "../packages/protocol/protocol.ts";
 import { chromePath } from "./chrome-path.ts";
 import { routeDrained } from "./drained-route.ts";
 
@@ -144,7 +144,7 @@ async function activateWithPaneDiagnostic(page: Page, link: Locator, linkText: s
  * controlled stayed on "Loading Ovis" because a module preload it was answering failed (net::ERR_ABORTED, cancelled by
  * a cause the trace does not show) and the module graph never ran. No check here is about the worker
  * (scripts/pwa-update-browser-qa.ts is), so these pages take the app's no-worker paths, as on a plain-http address
- * (src/pwa.ts). Playwright's `serviceWorkers: "block"` is no substitute: its init script reads navigator.serviceWorker,
+ * (apps/web/src/pwa.ts). Playwright's `serviceWorkers: "block"` is no substitute: its init script reads navigator.serviceWorker,
  * which throws in the viewer's sandboxed frames, a page error.
  */
 async function withoutWorker(context: BrowserContext): Promise<BrowserContext> {
@@ -217,7 +217,7 @@ writeFileSync(join(root, "README"), "Extensionless text\n");
 writeFileSync(join(root, "notes.custom"), "Unknown extension text\n");
 mkdirSync(join(root, "folder.txt"));
 writeFileSync(join(root, "folder.txt", "inside.txt"), "Chosen inside the popup\n");
-// a rendered page whose recording is too large to put into it (EMBED_FILE_BYTES in server/file-view.ts),
+// a rendered page whose recording is too large to put into it (EMBED_FILE_BYTES in apps/host/services/files/file-view.ts),
 // so it plays from the address its render gives out: 1 150 s of silence as 8 kHz 8-bit mono WAV, 9.2 MB
 mkdirSync(join(root, "media"));
 const takeRate = 8_000;
@@ -337,7 +337,37 @@ try {
     const record = window as unknown as { longTasks: number[] };
     record.longTasks = [];
     new PerformanceObserver((list) => { for (const entry of list.getEntries()) record.longTasks.push(entry.duration); }).observe({ type: "longtask" });
+    // what the viewer's history did, for a wait on it that times out (viewerWait): the last steps, each with the time and where history stood
+    const trace: string[] = [];
+    (window as unknown as { historyTrace: string[] }).historyTrace = trace;
+    const keys = (state: unknown) => state !== null && typeof state === "object" ? Object.keys(state).join(",") : String(state);
+    const navigation = (window as unknown as { navigation?: { currentEntry?: { index: number } | null; traverseTo(key: string): unknown; addEventListener(type: string, listener: () => void): void } }).navigation;
+    const note = (what: string) => {
+      trace.push(`${Math.round(performance.now())} ${what} len=${history.length} at=${navigation?.currentEntry?.index} viewer=${document.querySelectorAll(".file-viewer").length}`);
+      if (trace.length > 40) trace.shift();
+    };
+    for (const name of ["pushState", "replaceState"] as const) {
+      const original = history[name].bind(history);
+      history[name] = (state, unused, url) => { original(state, unused, url); note(`${name} [${keys(state)}]`); };
+    }
+    const go = history.go.bind(history);
+    history.go = (delta) => { note(`go(${delta})`); go(delta); };
+    if (navigation) {
+      const traverseTo = navigation.traverseTo.bind(navigation);
+      navigation.traverseTo = (key) => { note("traverseTo"); return traverseTo(key); };
+      navigation.addEventListener("navigatesuccess", () => note("navigatesuccess"));
+      navigation.addEventListener("navigateerror", () => note("navigateerror"));
+    }
+    window.addEventListener("popstate", (event) => note(`popstate [${keys(event.state)}]`), true);
   });
+  /** A wait on the file viewer that says, when it times out, what history did on the way (the trace above). */
+  const viewerWait = async (step: string, wait: Promise<unknown>): Promise<void> => {
+    try { await wait; } catch (error) {
+      const trace = await page.evaluate(() => [...(window as unknown as { historyTrace: string[] }).historyTrace, `now ${Math.round(performance.now())} state [${Object.keys(history.state ?? {}).join(",")}] focus ${document.activeElement?.tagName}.${document.activeElement?.className}`])
+        .catch((reason: unknown) => [`no trace: ${String(reason)}`]);
+      throw new Error(`${step}: ${error instanceof Error ? error.message : String(error)}\nhistory:\n${trace.join("\n")}`, { cause: error });
+    }
+  };
   // a freeze these guard lasts many seconds (the slow Markdown file highlighted on the page's own
   // thread held it past a 10s click); a loaded CI runner stretches the app's ordinary work to just
   // over 1s (1065ms seen on CI), which is no freeze
@@ -463,18 +493,18 @@ try {
   console.log("PASS mobile Back closes a playable video and preserves the chat document and draft");
 
   await page.goForward();
-  await preview.waitFor();
+  await viewerWait("Forward restores the video", preview.waitFor());
   await preview.getByRole("button", { name: "Close file", exact: true }).click();
-  await preview.waitFor({ state: "hidden" });
+  await viewerWait("X closes the video", preview.waitFor({ state: "hidden" }));
   await videoLink.click();
-  await preview.waitFor();
+  await viewerWait("the link opens the video again", preview.waitFor());
   assert.equal(await page.evaluate(() => history.length), baseline + 1);
   await page.keyboard.press("Escape");
-  await preview.waitFor({ state: "hidden" });
+  await viewerWait("Escape closes the video", preview.waitFor({ state: "hidden" }));
   await videoLink.click();
-  await preview.waitFor();
+  await viewerWait("the link opens the video once more", preview.waitFor());
   await page.locator(".file-viewer-scrim").evaluate((scrim) => scrim.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
-  await preview.waitFor({ state: "hidden" });
+  await viewerWait("a scrim press closes the video", preview.waitFor({ state: "hidden" }));
   console.log("PASS Forward restores the viewer; X, Escape and scrim close consume its entry");
 
   await page.setViewportSize({ width: 320, height: 700 });
@@ -1121,21 +1151,21 @@ try {
   console.log("PASS text preview survives reload; closed viewers leave normal Back navigation intact");
   await page.goto(`${origin}/?pane=${encodeURIComponent(pane)}`);
   await page.getByRole("button", { name: "file URI notes", exact: true }).tap().catch(pageStateOn(page, "tap the chat's file URI link after a fresh load", "file URI notes"));
-  await page.locator(".file-viewer-text").waitFor();
+  await viewerWait("the file URI label opens the file", page.locator(".file-viewer-text").waitFor());
   assert.match(await page.locator(".file-viewer-text").innerText(), /File preview history regression/);
   console.log("PASS Chat file URI label opens file content through touch");
   await page.getByRole("button", { name: "Close file", exact: true }).click();
-  await page.locator(".file-viewer").waitFor({ state: "hidden" });
+  await viewerWait("Close file closes the file", page.locator(".file-viewer").waitFor({ state: "hidden" }));
   await page.getByRole("button", { name: "folder", exact: true }).tap();
-  await page.locator(".file-viewer .dir-browser").waitFor();
+  await viewerWait("the folder URI opens the folder", page.locator(".file-viewer .dir-browser").waitFor());
   await page.locator(".file-viewer .dir-browser").getByRole("button", { name: /notes.txt/ }).tap();
-  await page.locator(".file-viewer-text").waitFor();
+  await viewerWait("the folder's notes.txt opens", page.locator(".file-viewer-text").waitFor());
   assert.match(await page.locator(".file-viewer-text").innerText(), /File preview history regression/);
   console.log("PASS Chat folder URI opens directory browser through touch");
   await page.getByRole("button", { name: "Close file", exact: true }).click();
-  await page.locator(".file-viewer").waitFor({ state: "hidden" });
+  await viewerWait("Close file closes the folder's file", page.locator(".file-viewer").waitFor({ state: "hidden" }));
   await page.getByRole("button", { name: new URL(`file://${join(root, "notes.txt")}`).href, exact: true }).tap();
-  await page.locator(".file-viewer-text").waitFor();
+  await viewerWait("the plain file URI opens the file", page.locator(".file-viewer-text").waitFor());
   assert.match(await page.locator(".file-viewer-text").innerText(), /File preview history regression/);
   console.log("PASS Chat plain file URI opens content through touch");
   await page.getByRole("button", { name: "Close file", exact: true }).click();
@@ -1730,7 +1760,7 @@ try {
   // a rendered page's recording too large to put into it plays and seeks from the address its render
   // gave out, each request opening the file again and checking it is still the one that render saw; a
   // lapsed or revoked address plays no more, and closing the viewer lets go of every descriptor, each
-  // once (server/file-view.ts)
+  // once (apps/host/services/files/file-view.ts)
   const live = new Set<number>();
   let closedTwice = 0;
   let allClosed: (() => void) | null = null;
@@ -1869,6 +1899,22 @@ try {
   reportPage.setDefaultTimeout(10_000);
   const reportErrors: string[] = [];
   reportPage.on("pageerror", (error) => reportErrors.push(error.message));
+  // The report page's history and navigations, for a history wait that times out to say what it saw (two did
+  // under load on the pen-cc VMs, 2 of 42, at the Report details link or Settings over the report)
+  const reportStarted = Date.now();
+  const reportNavigations: string[] = [];
+  reportPage.on("framenavigated", (frame) => reportNavigations.push(`${Date.now() - reportStarted} ${frame === reportPage.mainFrame() ? "page" : "frame"} ${frame.url()}`));
+  reportPage.on("requestfailed", (request) => reportNavigations.push(`${Date.now() - reportStarted} failed ${request.url()} ${request.failure()?.errorText}`));
+  // as pageStateOn: a page that no longer answers still lets the original failure through
+  const reportHistoryWait = async (what: string, wait: Promise<unknown>): Promise<void> => {
+    await wait.catch(async (error: unknown) => {
+      const snapshot = reportPage.evaluate(() => ({ length: history.length, state: history.state, url: location.href, popups: document.querySelectorAll(".web-panel-popup").length,
+        dialogs: [...document.querySelectorAll("[role=dialog]")].map((dialog) => dialog.getAttribute("aria-label")), active: document.activeElement?.outerHTML.slice(0, 160) ?? null }))
+        .catch((reason: unknown) => `no snapshot: ${String(reason)}`);
+      const state = await Promise.race([snapshot, Bun.sleep(5_000).then(() => "the page did not answer within 5 s")]);
+      throw new Error(`${what}: ${error instanceof Error ? error.message : String(error)}; report page: ${JSON.stringify({ state, frames: reportPage.frames().map((frame) => frame.url()), navigations: reportNavigations.slice(-30) })}`, { cause: error });
+    });
+  };
   await reportPage.goto(`${origin}/?pane=${encodeURIComponent(pane)}&view=chat`);
   await reportPage.locator(".conn-live").waitFor();
   const webReportLink = reportPage.getByRole("link", { name: "web report", exact: true });
@@ -1883,7 +1929,7 @@ try {
     if (close === "button") {
       const opened = await reportPage.evaluate(() => history.length);
       await reportFrame.getByRole("link", { name: "Report details" }).tap();
-      await reportPage.waitForFunction((length) => history.length === length + 1, opened);
+      await reportHistoryWait("the report's own link adds one entry", reportPage.waitForFunction((length) => history.length === length + 1, opened));
       await popup.getByRole("button", { name: "Close page", exact: true }).tap();
     } else await reportPage.goBack();
     await popup.waitFor({ state: "detached" });
@@ -1897,7 +1943,7 @@ try {
     await openSettingsByKeys(reportPage);
     const settings = reportPage.getByRole("dialog", { name: "Settings", exact: true });
     await settings.waitFor();
-    await reportPage.waitForFunction(() => history.state?.["ovis:settings"] !== undefined);
+    await reportHistoryWait(`Settings over the report (${close})`, reportPage.waitForFunction(() => history.state?.["ovis:settings"] !== undefined));
     await sheetsSettled(reportPage);
     assert.equal(await reportPage.evaluate(() => !!document.activeElement?.closest(".settings-dialog")), true, "opening Settings immediately keeps focus in Settings before Tab");
     const settingsClose = settings.getByRole("button", { name: "Close settings", exact: true });
@@ -2065,8 +2111,8 @@ try {
   console.log("PASS App mobile chat report link opens in-app; Close skips frame history and Back returns to the conversation");
 } finally {
   await browser?.close();
-  reportServer.stop(true);
-  server?.stop();
+  await reportServer.stop(true);
+  await server?.stop();
   // each one closes even when another's close fails: a stand-in ends only when its pane closes
   const closed = await Promise.allSettled([otherWorkspace, sideWorkspace, workspace].flatMap((id) => id ? [workspaceClose(id)] : []));
   rmSync(root, { recursive: true, force: true });

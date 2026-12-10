@@ -2,7 +2,7 @@ import { visitPcList } from "./relay-qa-list.ts";
 /**
  * The hosted shell in a real browser against a real PC: dist-shell/ served as Cloudflare Pages
  * would serve it (pages-static.ts) under its enforced policy, a real `createServer` on the
- * isolated herdr test session with its relay turned on, and the Bun relay (relay/bun.ts) between
+ * isolated herdr test session with its relay turned on, and the Bun relay (apps/relay/bun.ts) between
  * them.
  *
  * The shell accepts only a wss: relay, and the PC's server only a wss: relay origin, so both name
@@ -12,9 +12,9 @@ import { visitPcList } from "./relay-qa-list.ts";
  *
  * The sign-in screen and the signed-in Add a PC need the account service, which the shell offers on app.ovis.sh alone
  * (lib/account/service.ts shellAccountServiceOf): that part routes https://app.ovis.sh to the same built shell and
- * https://account.ovis.sh to the in-memory account service (shared/account-service-fake.ts), which its PCs use too.
+ * https://account.ovis.sh to the in-memory account service (packages/mux/account-service-fake.ts), which its PCs use too.
  *
- * Headless Chrome has no push service: each PC's server pushes to a fake one (server/push.fake.ts,
+ * Headless Chrome has no push service: each PC's server pushes to a fake one (apps/host/services/notify/push.fake.ts,
  * which decrypts what it gets as a browser would), and the page's PushManager hands over that
  * fake's subscription for its PC's scope.
  */
@@ -26,24 +26,24 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, Locator, Page } from "playwright-core";
-import { startBunRelay } from "../relay/bun.ts";
-import type { BunRelay } from "../relay/bun.ts";
-import { herdrRpc, workspaceClose, workspaceCreate } from "../server/herdr/client.ts";
-import { startFakePushService } from "../server/push.fake.ts";
-import type { FakePushService } from "../server/push.fake.ts";
-import { shellContentSecurityPolicy } from "../server/static.ts";
-import { REGIONAL_APPS } from "../shared/relay-regions.ts";
-import type { UpdateService } from "../server/update-api.ts";
-import { MIN_SERVER_VERSION } from "../shared/relay-mux.ts";
-import { noInstalledNotes, noUpdateNotes, INSTALL_ID } from "../shared/update.ts";
-import type { UpdateRequest, UpdateStatus } from "../shared/update.ts";
+import { startBunRelay } from "../apps/relay/bun.ts";
+import type { BunRelay } from "../apps/relay/bun.ts";
+import { herdrRpc, workspaceClose, workspaceCreate } from "../apps/host/herdr/client.ts";
+import { startFakePushService } from "../apps/host/services/notify/push.fake.ts";
+import type { FakePushService } from "../apps/host/services/notify/push.fake.ts";
+import { shellContentSecurityPolicy } from "../apps/host/routes/static.ts";
+import { REGIONAL_APPS } from "../packages/protocol/relay-regions.ts";
+import type { UpdateService } from "../apps/host/services/updates/update-api.ts";
+import { MIN_SERVER_VERSION } from "../packages/mux/relay-mux.ts";
+import { noInstalledNotes, noUpdateNotes, INSTALL_ID } from "../packages/protocol/update.ts";
+import type { UpdateRequest, UpdateStatus } from "../packages/protocol/update.ts";
 import { version as shellVersion } from "../package.json";
-import { exportPublicKey, generateKeyPair, openDaemonSecureChannel } from "../shared/relay-e2ee.ts";
-import type { SecureChannel, Transport } from "../shared/relay-e2ee.ts";
-import { encodeFrame, FrameType } from "../shared/relay-mux.ts";
-import { decodeOffer, encodeOffer } from "../shared/relay-offer.ts";
-import type { RelayOffer } from "../shared/relay-offer.ts";
-import { ADMISSION_MS, ASSIGNMENT_MS, PC_ANSWER_MS } from "../src/lib/relay/channel.ts";
+import { exportPublicKey, generateKeyPair, openDaemonSecureChannel } from "../packages/mux/relay-e2ee.ts";
+import type { SecureChannel, Transport } from "../packages/mux/relay-e2ee.ts";
+import { encodeFrame, FrameType } from "../packages/mux/relay-mux.ts";
+import { decodeOffer, encodeOffer } from "../packages/mux/relay-offer.ts";
+import type { RelayOffer } from "../packages/mux/relay-offer.ts";
+import { ADMISSION_MS, ASSIGNMENT_MS, PC_ANSWER_MS } from "../apps/web/src/lib/relay/channel.ts";
 import { chromePath } from "./chrome-path.ts";
 import { assertCspClean, watchCsp } from "./csp-violations.ts";
 import type { CspWatch } from "./csp-violations.ts";
@@ -54,7 +54,7 @@ import type { RelayServerTree } from "./relay-browser-bridge.ts";
 import { relayShellQaVersions } from "./relay-shell-qa-versions.ts";
 import { openSettingsPage } from "./settings-page.ts";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { answerServerChallenge, deriveServerId } from "../shared/relay-server-proof.ts";
+import { answerServerChallenge, deriveServerId } from "../packages/crypto/relay-server-proof.ts";
 
 export async function relayShellQa(tree: RelayServerTree): Promise<void> {
   // The remaining cross-version paths require direct pairing, without PC fingerprint confirmation.
@@ -148,7 +148,7 @@ async function legacyRelayShellQa(tree: RelayServerTree): Promise<void> {
   };
 
   const shellDir = mkdtempSync(join(tmpdir(), "ovis-relay-shell-qa-site-"));
-  const built = Bun.spawnSync([process.execPath, "--bun", join(repo, "node_modules/.bin/vite"), "build", "--mode", "shell", "--outDir", shellDir, "--emptyOutDir", "--logLevel", "warn"], { cwd: repo, stdout: "inherit", stderr: "inherit" });
+  const built = Bun.spawnSync([process.execPath, "--bun", join(repo, "node_modules/.bin/vite"), "build", "apps/web", "--mode", "shell", "--outDir", shellDir, "--emptyOutDir", "--logLevel", "warn"], { cwd: repo, stdout: "inherit", stderr: "inherit" });
   if (built.exitCode !== 0) throw new Error(`the shell build failed with exit code ${built.exitCode}`);
   const hostRequests: string[] = [];
   const site = servePagesSite(shellDir, 0, "127.0.0.1", (request) => {
@@ -407,7 +407,7 @@ async function legacyRelayShellQa(tree: RelayServerTree): Promise<void> {
     const APP = "https://app.ovis.sh";
     const ACCOUNT_SERVICE = "https://account.ovis.sh";
     const ACCT = "acct_github";
-    const { FakeAccountService } = await import("../shared/account-service-fake.ts");
+    const { FakeAccountService } = await import("../packages/mux/account-service-fake.ts");
     const fake = new FakeAccountService();
     fake.opensAll = true;
     const lines: string[] = [];
@@ -457,7 +457,7 @@ async function legacyRelayShellQa(tree: RelayServerTree): Promise<void> {
       const owner = screen.writable.getWriter();
       const pc = createServer({ port: 0, hostname: "127.0.0.1", stateDir: dir, token: "", tailscaleOwner: null, sidecar: false, relay: pcRelay, herdrConfigPath: pcHerdrConfig,
         platform: "linux", desktopOwner: { input: screen.readable, write() {} }, accountService: { url: ACCOUNT_SERVICE, fetch: (request) => fake.fetch(request) } });
-      const stop = async (): Promise<void> => { await pcRelay.shutdown(); pc.stop(); owner.releaseLock(); rmSync(dir, { recursive: true, force: true }); };
+      const stop = async (): Promise<void> => { await pcRelay.shutdown(); await pc.stop(); owner.releaseLock(); rmSync(dir, { recursive: true, force: true }); };
       pcs9.push({ stop });
       const at = `http://127.0.0.1:${pc.port}`;
       const local = (path: string, options: { body?: unknown; headers?: Record<string, string> } = {}) => fetch(`${at}${path}`, {
@@ -731,6 +731,7 @@ async function legacyRelayShellQa(tree: RelayServerTree): Promise<void> {
       const said = await macWord.count() === 0 ? null : await macWord.textContent();
       assert.ok(said === null || said === "Seen recently" || said === "On", `Mac mini's word on My PCs: ${said}`);
       assert.equal(await front(a).getByText("Needs approval").count(), 0, "My PCs never says Needs approval");
+      // This PC has only listed itself, not completed its add: the ordinary digit pairing remains.
       const sheetNew = await joinFromFront(a, "Mac mini", pc2.id, "new");
       await settledSheet(a);
       await capture(a, "sheet-new-1440-dark");
@@ -788,6 +789,18 @@ async function legacyRelayShellQa(tree: RelayServerTree): Promise<void> {
       await inApp(b);
       assert.equal((await saved(b, pc1.id))?.device_id, provedPhone.device_id, "account sign-in preserved the independent local pairing");
       log9("phone: paired Desk PC locally and signed in, then launched the paired PC");
+
+      // The second signed-in browser has no saved pairing for Mac mini: its row opens with the account key.
+      assert.equal(await saved(b, pc2.id), null, "the phone has no saved Mac mini pairing before opening it");
+      await visitPcList(b);
+      const macMini = pcLink(b, "Mac mini");
+      assert.equal(await macMini.getAttribute("href"), `/s/${pc2.id}/`, "the Mac mini row links to its page without a pairing offer");
+      await macMini.click();
+      await inApp(b);
+      assert.equal(new URL(b.url()).pathname, `/s/${pc2.id}/`);
+      assert.equal(decodeOffer(b.url()), null, "account-key open leaves no pairing offer in the app URL");
+      assert.equal(await b.locator("[data-add-pc-phase]").count(), 0, "account-key open does not ask to join");
+      assert.equal(await saved(b, pc2.id), null, "opening with the account key does not persist a local Mac mini pairing");
 
       // the signed-in front page (My PCs) at both widths and themes, and the pairing dialog a code typed in its Add a PC's
       // relay tab opens (a code that does not read: no lookup goes out), whose Escape closes it and leaves no sheet entry
@@ -874,7 +887,7 @@ async function legacyRelayShellQa(tree: RelayServerTree): Promise<void> {
       await a.setViewportSize({ width: 1440, height: 900 });
       assert.deepEqual([...A.errors, ...B.errors], [], "no page error on either device");
       log9("front page: My PCs, its Add a PC's code field (a code that does not read stays to correct, Cancel closes it), the account menu (Forget PCs first) and Forget PCs' edit state at 1440 and 390, dark and light; at 1024x400 with 16 PCs My PCs scrolls on its own, and Pair and the last PC are reached with the wheel; page errors on both devices: none");
-      keep("task-9-account.txt", `# relay-shell-browser-qa (n): the sign-in screen and Add a PC on ${APP} (routed to ${origin}), account service ${ACCOUNT_SERVICE} (shared/account-service-fake.ts), PCs on the Bun relay as ${RELAY}\n${lines.join("\n")}\n`);
+      keep("task-9-account.txt", `# relay-shell-browser-qa (n): the sign-in screen and Add a PC on ${APP} (routed to ${origin}), account service ${ACCOUNT_SERVICE} (packages/mux/account-service-fake.ts), PCs on the Bun relay as ${RELAY}\n${lines.join("\n")}\n`);
     } finally {
       keep("task-9-console.txt", `${consoleLines.join("\n")}\n`);
       for (const context of contexts) await closeMarked(context).catch(() => undefined);
@@ -1456,7 +1469,7 @@ async function legacyRelayShellQa(tree: RelayServerTree): Promise<void> {
       say(`push: fake A received ${fakeA.received.length}, fake B received ${fakeB.received.length}; ${requests.length} page requests, none to either PC's own address (${base}, ${base2})`);
       keep("task-18-push.txt", `# relay-shell-browser-qa (l): push alerts over the relay, two PCs in one shell origin\n${push.join("\n")}\n`);
 
-      // (l2) the sidebar's other PCs (src/lib/relay/otherPcs.ts): on PC A's page, Laptop (PC B) is a fold-able tree of its
+      // (l2) the sidebar's other PCs (apps/web/src/lib/relay/otherPcs.ts): on PC A's page, Laptop (PC B) is a fold-able tree of its
       // own, reached on a relay session the page opens while it is unfolded and drops while the page is hidden
       {
         const trees: string[] = [];
@@ -1623,7 +1636,7 @@ async function legacyRelayShellQa(tree: RelayServerTree): Promise<void> {
 
     {
       const shot19 = async (page: Page, name: string): Promise<void> => { if (evidence) await page.screenshot({ path: join(evidence, `task-19-${name}.png`) }); };
-      /** `floor`: the oldest client it says it supports in WELCOME (server/relay/client-floor.ts), this checkout's servers only */
+      /** `floor`: the oldest client it says it supports in WELCOME (apps/host/relay/client-floor.ts), this checkout's servers only */
       const skewPc = async (version: string, updates?: UpdateService, floor?: string) => {
         const dir = mkdtempSync(join(tmpdir(), "ovis-relay-skew-qa-"));
         const ready = deferred<void>();
@@ -1639,7 +1652,7 @@ async function legacyRelayShellQa(tree: RelayServerTree): Promise<void> {
         await bounded(ready.promise, `the PC reporting ${version} synced with the relay`);
         const offer = decodeOffer((JSON.parse(await (await post("/offer")).text()) as { url: string }).url);
         if (!offer) throw new Error("the skew PC gave no offer");
-        return { offer: { ...offer, name: `PC ${version}` }, devices: pc.context.services.devices, stop: async () => { await pcRelay.shutdown(); pc.stop(); rmSync(dir, { recursive: true, force: true }); } };
+        return { offer: { ...offer, name: `PC ${version}` }, devices: pc.context.services.devices, stop: async () => { await pcRelay.shutdown(); await pc.stop(); rmSync(dir, { recursive: true, force: true }); } };
       };
       const { below, newer } = relayShellQaVersions(shellVersion, MIN_SERVER_VERSION);
       const fakeUpdates = () => {
@@ -1847,12 +1860,12 @@ async function legacyRelayShellQa(tree: RelayServerTree): Promise<void> {
     console.log(report.join("\n"));
   } finally {
     if (browser) await closeMarked(browser);
-    site.stop(true);
+    await site.stop(true);
     await service.shutdown();
     await service2.shutdown();
-    app.stop();
-    app2.stop();
-    for (const fake of fakes) fake.stop();
+    await app.stop();
+    await app2.stop();
+    for (const fake of fakes) await fake.stop();
     await relay?.stop();
     rmSync(stateDir, { recursive: true, force: true });
     rmSync(stateDir2, { recursive: true, force: true });

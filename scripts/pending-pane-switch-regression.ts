@@ -5,10 +5,10 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type WebSocket as BrowserSocket, type WebSocketRoute } from "playwright-core";
-import { createServer } from "../server/index.ts";
-import { UsageService } from "../server/usage.ts";
-import { herdrRpc, paneSplit, tabCreate, tabRename, workspaceClose, workspaceCreate } from "../server/herdr/client.ts";
-import type { ClientMessage, PendingMessage, ServerMessage } from "../shared/protocol.ts";
+import { createServer } from "../apps/host/index.ts";
+import { UsageService } from "../apps/host/services/usage/usage.ts";
+import { herdrRpc, paneSplit, tabCreate, tabRename, workspaceClose, workspaceCreate } from "../apps/host/herdr/client.ts";
+import type { ClientMessage, PendingMessage, ServerMessage } from "../packages/protocol/protocol.ts";
 import { openSettingsPage } from "./settings-page.ts";
 import { chromePath } from "./chrome-path.ts";
 
@@ -314,7 +314,7 @@ try {
   // receipt that it holds the message untyped, for this browser, brings the copy back, held for an
   // explicit Send now; nothing is ever sent without one.
   // the loss is the page's socket closing: the header still says live through its reconnect grace
-  // (src/lib/reconnectGrace.ts, about 5 s in all), which left a loaded runner too little of a 10 s wait.
+  // (apps/web/src/lib/reconnectGrace.ts, about 5 s in all), which left a loaded runner too little of a 10 s wait.
   // The newest socket is the page's own: a reloaded document's sockets never report their close.
   const dropConnection = async (): Promise<void> => {
     const live = sockets.at(-1)!;
@@ -444,7 +444,7 @@ try {
   await context.close();
   console.log("PASS split panes share one connection; a proven held copy comes back held for an explicit Send now, and every unproven copy stays uncertain without automatic or explicit replay");
 } finally {
-  await browser?.close(); server?.stop();
+  await browser?.close(); await server?.stop();
   for (const workspace of workspaces) await workspaceClose(workspace).catch(() => {});
   rmSync(root, { recursive: true, force: true });
 }
