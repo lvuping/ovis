@@ -8,12 +8,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 import { build as viteBuild } from "vite";
-import { repoDiffResponse } from "../server/repo-diff.ts";
-import { serveStatic } from "../server/static.ts";
+import { repoDiffResponse } from "../apps/host/services/files/repo-diff.ts";
+import { serveStatic } from "../apps/host/routes/static.ts";
 import { appContext, installClock } from "./app-context.ts";
 import { buildDemoApp } from "./demo-build.ts";
 import { startRendererTiming } from "./repo-diff-task-timing.ts";
-import { KO as KO_TEXT } from "../src/lib/i18n.ko.ts";
+import { sheetEntryLeft } from "./sheets-settled.ts";
+import { KO as KO_TEXT } from "../apps/web/src/lib/i18n.ko.ts";
 
 process.env["GIT_CONFIG_GLOBAL"] = "/dev/null";
 process.env["GIT_CONFIG_NOSYSTEM"] = "1";
@@ -263,6 +264,8 @@ async function openFiles(page: Page, paneId: string, machine = "local", words: W
 async function closeFiles(page: Page, words: Words = EN): Promise<void> {
   await page.evaluate(() => window.repoDiffQA.closeFiles());
   await page.getByRole("dialog", { name: words.files, exact: true }).waitFor({ state: "detached" });
+  // a dialog opened before the closed one steps off its entry hears that Back as its own and closes
+  await sheetEntryLeft(page);
 }
 async function changeRows(page: Page, scope = "workspace"): Promise<string[]> {
   const list = page.locator(`.repo-changes:not([aria-busy='true']) .repo-changes-list[data-scope='${scope}']`);
@@ -696,7 +699,7 @@ try {
   symlinkSync(join(repo, "node_modules"), join(root, "node_modules"), "dir");
   symlinkSync(join(repo, "scripts/repo-diff-fixture.tsx"), join(root, "fixture.tsx"));
   writeFileSync(join(root, "index.html"), '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/fixture.tsx"></script></body></html>');
-  await viteBuild({ configFile: join(repo, "vite.config.ts"), root, publicDir: false, logLevel: "warn", build: { outDir: output, emptyOutDir: true } });
+  await viteBuild({ configFile: join(repo, "apps", "web", "vite.config.ts"), root, publicDir: false, logLevel: "warn", build: { outDir: output, emptyOutDir: true } });
   const policy = (await serveStatic("/")).headers.get("content-security-policy");
   assert.ok(policy, "build the app before its enforcing CSP regression");
   server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
@@ -1399,5 +1402,5 @@ try {
   }
   console.log("repository diff: browser OK (list, bounded rows, unified/split, fold, copy, open file, Back/Close/focus, unavailable kinds, staged/commits/errors, branch against a base, remote, demo)");
 } finally {
-  await browser?.close(); server?.stop(true); demoServer?.stop(true); rmSync(root, { recursive: true, force: true });
+  await browser?.close(); await server?.stop(true); await demoServer?.stop(true); rmSync(root, { recursive: true, force: true });
 }
