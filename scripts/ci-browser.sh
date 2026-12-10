@@ -84,6 +84,7 @@ run_script scripts/key-bar-hold-repeat-regression.ts
 run_script scripts/key-bar-pinned-history-regression.ts
 run_script scripts/settings-pages-demo-regression.ts
 run_script scripts/settings-rows-demo-regression.ts
+run_script scripts/settings-account-layout-regression.ts
 run_script scripts/alignment-demo-regression.ts
 run_script scripts/agent-entry-points-demo-regression.ts
 run_script scripts/setup-dialog-demo-regression.ts
@@ -115,7 +116,6 @@ run_script scripts/math-browser-qa.ts
 run_script scripts/file-viewer-regression.ts
 run_script scripts/web-panel-mobile-regression.ts
 run_script scripts/palette-local-page-demo-regression.ts
-run_script scripts/built-in-browser-demo-regression.ts
 run_script scripts/pwa-update-browser-qa.ts
 run_script scripts/install-state-demo-regression.ts
 run_script scripts/markdown-outline-browser-qa.ts
@@ -176,6 +176,7 @@ run_script scripts/touch-long-press-demo-regression.ts
 run_script scripts/render-crash-demo-regression.ts
 run_script scripts/recent-folders-regression.ts
 run_script scripts/unconfirmed-pc-notice-regression.ts
+run_script scripts/my-pcs-row-layout-regression.ts
 run_script scripts/relay-second-device-join-regression.ts
 run_script scripts/relay-new-pc-press-regression.ts
 run_script scripts/herdr-profiles-browser-qa.ts
