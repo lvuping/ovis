@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { checkWithActionlintFixture } from "./check-actionlint-fixture.ts";
 import { CI_NODE_MAJOR, TEMP_FREE_FILES_MIN, tempFolders, tempShortage, DESK_WAIT_MS, HOST_LIMITS, MAX_LOCK_PORT, MAX_RUNS_LIMIT, acquire, acquireWaiting, takeTicket, ticketDesk, ticketPorts, applyHostLimits, checkoutIdentity, describeGroup, describeHolders, endGroup, holdFile, isolate, isolateParent, lock, lockPort, maxRuns, needsLock, plan, processStart, sanitizeCommand, slotsDir, takeoverLock, stopSessions, teardown, waitSeconds, warnNodeVersionMismatch } from "./check.ts";
 
 const made: string[] = [];
@@ -595,7 +596,7 @@ describe("slots", () => {
         }
       });
       await Promise.all(ready);
-      for (const child of children) child.stdin.write("GO");
+      await Promise.all(children.map(async (child) => { await child.stdin.write("GO"); }));
       const outcomes = await Promise.all(readers.map(async (reader, index) => {
         while (!/RESULT .*\n/.test(output[index] ?? "")) {
           const { value, done } = await within(reader.read(), 5_000, `cross-base contender ${index} gave no result in round ${round}`);
@@ -605,7 +606,7 @@ describe("slots", () => {
         const result = /RESULT (.*)/.exec(output[index] ?? "")?.[1];
         return result?.startsWith("held ") ? "held" : result;
       }));
-      for (const child of children) { child.stdin.write("RELEASE"); child.stdin.end(); }
+      await Promise.all(children.map(async (child) => { await child.stdin.write("RELEASE"); await child.stdin.end(); }));
       await Promise.all(children.map(async (child) => {
         const stderr = await new Response(child.stderr).text();
         expect(await within(child.exited, 5_000, `cross-base contender timed out in round ${round}`), stderr).toBe(0);
@@ -1917,6 +1918,7 @@ describe("check CLI", () => {
         "generate:types": noOp,
         "generate:themes": noOp,
         typecheck: noOp,
+        lint: noOp,
         build: fixtureBuild,
         "test:unit": noOp,
       },
@@ -1924,17 +1926,13 @@ describe("check CLI", () => {
     git(cwd, "add", ".gitignore", "package.json");
     git(cwd, "commit", "-qm", "fixture");
 
-    const actionlintDirectory = join(cwd, "node_modules", ".cache", "actionlint-1.7.12");
-    mkdirSync(actionlintDirectory, { recursive: true });
-    const actionlint = join(actionlintDirectory, "actionlint");
-    writeFileSync(actionlint, "#!/bin/sh\nexit 0\n");
-    chmodSync(actionlint, 0o755);
+    const script = checkWithActionlintFixture(cwd);
 
     const env: Record<string, string | undefined> = { ...process.env, CHECK_DIR: ".check" };
     delete env["CHECK_REPORT"];
     delete env["GITHUB_EVENT_NAME"];
     delete env["GITHUB_EVENT_PATH"];
-    const runCheck = () => spawnSync(process.execPath, [fileURLToPath(new URL("./check.ts", import.meta.url)), "fast"], {
+    const runCheck = () => spawnSync(process.execPath, [script, "fast"], {
       cwd,
       env,
       encoding: "utf8",
@@ -1962,6 +1960,7 @@ describe("check CLI", () => {
         "generate:types": noOp,
         "generate:themes": noOp,
         typecheck: noOp,
+        lint: noOp,
         build: fixtureBuild,
         "test:unit": "git init -q nested && node -e \"require('node:fs').writeFileSync('nested/source.txt','fixture')\"",
       },
@@ -1991,7 +1990,7 @@ describe("check CLI", () => {
     rmSync(join(cwd, "dist"), { recursive: true });
     writeFileSync(join(cwd, "package.json"), JSON.stringify({
       name: "check-cli-fixture",
-      scripts: { "generate:types": noOp, "generate:themes": noOp, typecheck: noOp, build: noOp, "test:unit": noOp },
+      scripts: { "generate:types": noOp, "generate:themes": noOp, typecheck: noOp, lint: noOp, build: noOp, "test:unit": noOp },
     }));
     const missingBuild = runCheck();
     expect(missingBuild.status).toBe(1);
@@ -2015,16 +2014,13 @@ describe("check CLI", () => {
         "generate:types": 'node -e "require(\'node:fs\').writeFileSync(\'ran\',\'\')" --',
         "generate:themes": noOp,
         typecheck: noOp,
+        lint: noOp,
         build: 'node -e "const fs=require(\'node:fs\');fs.mkdirSync(\'dist\',{recursive:true});fs.writeFileSync(\'dist/index.html\',\'fixture\')"',
         "test:unit": noOp,
       },
     }));
     git(cwd, "add", ".gitignore", "package.json");
     git(cwd, "commit", "-qm", "fixture");
-    const actionlintDirectory = join(cwd, "node_modules", ".cache", "actionlint-1.7.12");
-    mkdirSync(actionlintDirectory, { recursive: true });
-    writeFileSync(join(actionlintDirectory, "actionlint"), "#!/bin/sh\nexit 0\n");
-    chmodSync(join(actionlintDirectory, "actionlint"), 0o755);
     const marker = join(cwd, "node_modules", ".cache", "check", "checkout.lock.check-lock");
     mkdirSync(join(cwd, "node_modules", ".cache", "check"), { recursive: true });
     const holder = JSON.stringify({ pid: process.pid, checkout: "/the-other-run" });
@@ -2056,20 +2052,18 @@ describe("check CLI", () => {
         "generate:types": noOp,
         "generate:themes": noOp,
         typecheck: noOp,
+        lint: noOp,
         build: 'node -e "const fs=require(\'node:fs\');fs.mkdirSync(\'dist\',{recursive:true});fs.writeFileSync(\'dist/index.html\',\'fixture\')"',
         "test:unit": 'node -e "require(\'node:fs\').writeFileSync(\'tracked.txt\',\'after\')"',
       },
     }));
     git(cwd, "add", ".gitignore", "package.json", "tracked.txt");
     git(cwd, "commit", "-qm", "fixture");
-    const actionlintDirectory = join(cwd, "node_modules", ".cache", "actionlint-1.7.12");
-    mkdirSync(actionlintDirectory, { recursive: true });
-    writeFileSync(join(actionlintDirectory, "actionlint"), "#!/bin/sh\nexit 0\n");
-    chmodSync(join(actionlintDirectory, "actionlint"), 0o755);
+    const script = checkWithActionlintFixture(cwd);
     const env: Record<string, string | undefined> = { ...process.env, CHECK_DIR: ".check" };
     for (const name of ["CHECK_REPORT", "GITHUB_EVENT_NAME", "GITHUB_EVENT_PATH"]) delete env[name];
 
-    const result = spawnSync(process.execPath, [fileURLToPath(new URL("./check.ts", import.meta.url)), "fast"], { cwd, env, encoding: "utf8", timeout: 30_000 });
+    const result = spawnSync(process.execPath, [script, "fast"], { cwd, env, encoding: "utf8", timeout: 30_000 });
 
     expect(result.status).toBe(1);
     const reportPath = join(cwd, ".check", "report.json");
@@ -2103,14 +2097,11 @@ describe("check CLI", () => {
     }));
     git(cwd, "add", ".gitignore", "package.json");
     git(cwd, "commit", "-qm", "fixture");
-    const actionlintDirectory = join(cwd, "node_modules", ".cache", "actionlint-1.7.12");
-    mkdirSync(actionlintDirectory, { recursive: true });
-    writeFileSync(join(actionlintDirectory, "actionlint"), "#!/bin/sh\nexit 0\n");
-    chmodSync(join(actionlintDirectory, "actionlint"), 0o755);
+    const script = checkWithActionlintFixture(cwd);
     const env: Record<string, string | undefined> = { ...process.env, CHECK_DIR: ".check" };
     for (const name of ["CHECK_REPORT", "GITHUB_EVENT_NAME", "GITHUB_EVENT_PATH"]) delete env[name];
 
-    const result = spawnSync(process.execPath, [fileURLToPath(new URL("./check.ts", import.meta.url)), "fast"], { cwd, env, encoding: "utf8", timeout: 30_000 });
+    const result = spawnSync(process.execPath, [script, "fast"], { cwd, env, encoding: "utf8", timeout: 30_000 });
 
     expect(result.status).toBe(2);
     const report = JSON.parse(readFileSync(join(cwd, ".check", "report.json"), "utf8")) as { steps: { name: string; status: string; exitCode: number | null }[]; errors: string[] };

@@ -135,7 +135,7 @@ describe("release-validate.yml", () => {
     const fastCheck = fast.steps!.findIndex(step => step.run === "bun run check fast");
     expect(fixtureStep).toBeGreaterThanOrEqual(0);
     expect(fixtureStep).toBeLessThan(fastCheck);
-    expect(stepList({ ...fast, steps: fast.steps!.filter(step => step.id !== "upgrade-fixtures") })).toEqual(["actions/checkout", "./.github/actions/setup-ci", "bun install --frozen-lockfile", "bun run check fast", "Release guards", "Say that Fast checks passed", "Preserve check report and verification logs"]);
+    expect(stepList({ ...fast, steps: fast.steps!.filter(step => step.id !== "upgrade-fixtures") })).toEqual(["actions/checkout", "./.github/actions/setup-ci", "bun install --frozen-lockfile", "Pinned actionlint", "bun run check fast", "Release guards", "Say that Fast checks passed", "Preserve check report and verification logs"]);
     expect(JSON.stringify(checks(theirs)), UPDATE).not.toMatch(/\b(?:needs|matrix|strategy)\./);
     expect([ciYml.env, (ciYml as { defaults?: unknown }).defaults], UPDATE).toEqual([wrapper.env, (wrapper as { defaults?: unknown }).defaults]);
     const names = (candidate: Job): string[] => (candidate.steps ?? []).filter(uploads).map((upload) => upload.with!["name"]!);
@@ -242,7 +242,7 @@ describe("release.yml", () => {
 
   test("publish and every job after it run on success alone: none carries a status function", () => {
     const later = after("publish");
-    expect(later.sort()).toEqual(["desktop", "mac-dmg", "shell-attach", "shell-build", "shell-deploy", "windows-app"]);
+    expect(later.sort()).toEqual(["desktop", "shell-attach", "shell-build", "shell-deploy"]);
     // with one, a job would run although publish was skipped or had refused
     expect(["publish", ...later].filter((id) => STATUS_FUNCTION.test(release.jobs[id]!.if ?? ""))).toEqual([]);
     expect(STATUS_FUNCTION.test("always() && x")).toBe(true);
