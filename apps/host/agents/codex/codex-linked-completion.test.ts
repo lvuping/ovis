@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { footedShortTranscript, footedTailTranscript, matchCodexTranscript } from "./codex.ts";
+import { footedShortTranscript, footedTailTranscript } from "./codex-footed.ts";
+import { matchCodexTranscript } from "./codex.ts";
 
 const prompt = "Start the local development server.";
 const answer = "The local server is ready. [http://127.0.0.1:4317](http://127.0.0.1:4317) is the address.\n\nUse a development account to sign in.";
