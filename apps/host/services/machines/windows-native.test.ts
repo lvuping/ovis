@@ -11,23 +11,25 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { rm } from "node:fs/promises";
 
-import { claudeProcessSession, forgetClaudeSessions, processClaudeConfigDir } from "../../agents/claude/claude-store.ts";
+import { forgetClaudeSessions } from "../../agents/claude/claude-store.ts";
+import { claudeProcessSession, processClaudeConfigDir } from "../../agents/claude/claude-sessions.ts";
 import { agentStartArgs } from "../../agents/claude/claude-settings-file.ts";
 import { Database } from "bun:sqlite";
 
-import { codexRolloutPath, directoryKey, sameDirectory, storedCwdCondition } from "../../agents/codex/codex.ts";
-import { gjcSessionFile, storeRelative } from "../../agents/gjc/gjc-runtime.ts";
+import { directoryKey, sameDirectory } from "../../platform/directory-key.ts";
+import { gjcSessionFile, storeRelative } from "../../agents/common/held-transcript.ts";
 import { descendantArgv, windowsProcessTable } from "../../platform/windows-processes.ts";
 import { windowsBridgeFiles, windowsHost } from "./remote-host.ts";
 import { bridgeRegistry } from "./bridge.ts";
 import type { SshConnection } from "./ssh.ts";
 import { psQuote } from "../../platform/powershell.ts";
-import { powershellNativeArgs, shellCommandLine } from "../../agents/common/shell-agent.ts";
+import { powershellNativeArgs, shellCommandLine } from "../../platform/shell-quote.ts";
 import { REMOTE_BUNDLE_VERSION } from "../../../../packages/protocol/machines.ts";
 import { isAgyProcessName, windowsHolders } from "../../agents/agy/agy-store.ts";
 import { ancestorsToRepoRoot } from "../../skills/walk.ts";
 import { startInteractiveWindowsHerdr } from "../../herdr-host/windows-herdr-start.ts";
 import ts from "typescript-api";
+import { codexRolloutPath, storedCwdCondition } from "../../agents/codex/codex-rollout-paths.ts";
 
 const onWindows = process.platform === "win32";
 

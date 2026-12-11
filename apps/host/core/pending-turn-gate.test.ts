@@ -7,7 +7,8 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Server, ServerWebSocket } from "bun";
-import { CodexServers, onServedStatus, servedStatus } from "../approvals/codex.ts";
+import { onServedStatus, servedStatus } from "../approvals/codex.ts";
+import { CodexServers } from "../approvals/codex-servers.ts";
 import { ApprovalHub } from "../approvals/hub.ts";
 import type { StatusCollectorDeps } from "../herdr-host/collector.ts";
 import * as gjc from "../agents/gjc/gjc-status.ts";
@@ -17,7 +18,9 @@ import { PendingInputs } from "../panes/pending-input.ts";
 import * as processStart from "../platform/process-start.ts";
 import { connectionData } from "./connections.ts";
 import { createPendingDelivery } from "./pending.ts";
-import { claude, handlers, hub, originalCollector, root } from "./status.fake.ts";
+import { useStatusFixtures, claude, handlers, originalCollector } from "./status.fake.ts";
+
+const { hub, root } = useStatusFixtures();
 
 afterEach(() => { mock.restore(); });
 

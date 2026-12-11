@@ -32,7 +32,7 @@ import { claudeProjectDir } from "../agents/claude/claude-store.ts";
 import { cmdSlug } from "../agents/cmd/cmd.ts";
 import { codexIndexedNames, codexStoredLabels } from "../agents/codex/codex-session-labels.ts";
 import { grokSessionGroups } from "../agents/grok/grok-store.ts";
-import { directoryKey, interactiveCodexRollout, storedCwds, withoutVerbatimPrefix } from "../agents/codex/codex.ts";
+import { directoryKey, storedCwds, withoutVerbatimPrefix } from "../platform/directory-key.ts";
 import { hermesHome } from "../agents/hermes/hermes-home.ts";
 import { ompStoreLayout } from "../agents/omp/omp.ts";
 import { opencodeDatabasePath } from "../agents/opencode/opencode.ts";
@@ -40,6 +40,7 @@ import { environmentHome } from "../../../packages/protocol/user-home.ts";
 import { defaultPiSessionReader, PI_CACHE_ENTRIES, PI_HEADER_DEADLINE_MS, PiMetadataBusy, PiMetadataDeadline, type PiSessionReader } from "../agents/pi/pi-session-metadata.ts";
 import type { PiLabel } from "../agents/pi/pi-session-label.ts";
 import { STORED_SESSION_ARG, STORED_SESSION_ID } from "./session-resume.ts";
+import { interactiveCodexRollout } from "../agents/codex/codex-rollout-paths.ts";
 
 export const HEAD_BYTES = 64 * 1024;
 export const TAIL_BYTES = 64 * 1024;
@@ -66,7 +67,7 @@ export function isSessionHistoryAgent(value: string): value is SessionHistoryAge
 export interface SessionHistoryOptions {
   home?: string;
   env?: Record<string, string | undefined>;
-  /** The folder under Claude's `projects/` the pane's Claude names (CLAUDE_CODE_PROJECT_DIR_NAME, claude-store.ts claudeProjectDirName), listed beside its cwd's. */
+  /** The folder under Claude's `projects/` the pane's Claude names (CLAUDE_CODE_PROJECT_DIR_NAME, claude-sessions.ts claudeProjectDirName), listed beside its cwd's. */
   claudeProjectName?: string | null;
   codexHome?: string;
   opencodeDb?: string;

@@ -10,16 +10,17 @@
  * closed, empty one marked incomplete: its missing devices are never read as revoked.
  *
  * Push subscriptions go to the dir in use only, each taken over once, with the key pair it was made
- * for (push.ts PUSH_EXTRA_KEYS).
+ * for (push-payload.ts PUSH_EXTRA_KEYS).
  */
 import { createHash } from "node:crypto";
 import { lstatSync, copyFileSync, existsSync, mkdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { MAX_PREFERENCES_BYTES, sharedPreferencesBody, type PreferencesChange } from "../../../packages/protocol/preferences.ts";
 import type { RowOrigin } from "../account/admission-order.ts";
-import { OWED_STRIPS_FILE, owesStrip, readDeviceRegistry, readOwedStrips, VOUCHED, withoutMembership, type DeviceRegistry, type OwedStrip, type StoredDevice } from "./access/devices.ts";
+import { OWED_STRIPS_FILE, owesStrip, readOwedStrips, VOUCHED, withoutMembership, type OwedStrip } from "./access/devices.ts";
+import { readDeviceRegistry, type DeviceRegistry, type StoredDevice } from "./access/device-registry.ts";
 import { preparePrivateState, publishPrivateState, writePrivateState } from "../platform/private-state.ts";
-import { normalizeEndpoint, PUSH_EXTRA_KEYS } from "./notify/push.ts";
+import { normalizeEndpoint, PUSH_EXTRA_KEYS } from "./notify/push-payload.ts";
 import { readStateId, STATE_ID_FILE, writeStateId } from "./preferences.ts";
 import { readStateDocument, writeStateDocument } from "../platform/state-document.ts";
 import { stateDirNames } from "../platform/update-state.ts";

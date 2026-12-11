@@ -2,15 +2,17 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { corePids, isolatedHcEnv, stopTestCores } from "../../../../scripts/test-hc.ts";
+import { privateTestHerdr } from "../../../../scripts/test-herdr.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MovePlan } from "../../../../packages/protocol/runtime-move.ts";
-import { paneSplit, sessionSnapshot, tabCreate, workspaceClose, workspaceCreate } from "../../herdr/client.ts";
+import { paneSendText, paneSplit, sessionSnapshot, tabCreate, workspaceClose, workspaceCreate } from "../../herdr/client.ts";
 import { HcConnection } from "../../../../packages/hc/connection.ts";
 import { spawnHcConnect } from "../../herdr-core/hc-connect.ts";
 import { planMove } from "./runtime-move.ts";
 import { runMove } from "./runtime-move-run.ts";
 import { coreDestination, herdrSource } from "./runtime-move-service.ts";
+import { startCoreWire } from "../../herdr-core/core-wire.ts";
 import type { HerdrRuntimeFacts } from "../../../../packages/protocol/machines.ts";
 import type { MovePlanResponse, MoveStatus } from "../../../../packages/protocol/runtime-move.ts";
 import type { RuntimeService } from "../../herdr-core/runtime-choice.ts";
@@ -47,6 +49,16 @@ describe.skipIf(!bin)("move of herdr's session to a real herdr-core", () => {
     pids = await corePids(bin!, env);
     hc = new HcConnection(() => spawnHcConnect(bin!, env));
   }, TEST_MS);
+
+  /** ends what a test's move built, once the core lists none of it live: a move after it is refused while any is */
+  const endBuilt = async (addresses: readonly string[]) => {
+    for (const address of addresses) await hc!.call("terminal.kill", { terminal: address });
+    for (const deadline = Date.now() + 10_000; ;) {
+      const left = (await hc!.call("terminal.list", { all: true })).terminals.filter((terminal) => terminal.state === "live" && addresses.includes(terminal.address));
+      if (left.length === 0) return;
+      if (Date.now() > deadline) throw new Error(`still live on herdr-core: ${left.map((terminal) => terminal.address).join(", ")}`);
+    }
+  };
 
   afterAll(async () => {
     hc?.close();
@@ -99,60 +111,89 @@ describe.skipIf(!bin)("move of herdr's session to a real herdr-core", () => {
     const layout = (await hc!.call("doc.get", { name: "ovis-layout" })).value as { workspaces: { tabs: { root: { split?: string } }[] }[] };
     expect(layout.workspaces[0]?.tabs[0]?.root.split).toBe("down");
     expect((await sessionSnapshot()).panes.filter((pane) => ours.has(pane.pane_id))).toHaveLength(3);
+    await endBuilt(terminals.map((terminal) => terminal.address));
   }, TEST_MS);
 
-  const facts: HerdrRuntimeFacts = { serving: "herdr", source: "detected", tui: { installed: true, running: true }, app_installed: false, switch_to: "herdr-core", locked: null };
-  async function viaRoute(answer: { ok: true } | { ok: false; status: number; code: string; message: string }) {
-    const asked: unknown[] = [];
-    const runtimeService: RuntimeService = { facts: () => facts, request: (target) => { asked.push(target); return answer; } };
-    const server = createServer({ port: 0, hostname: "127.0.0.1", token: "test-move-route", stateDir: mkdtempSync(join(root, "route-")), runtimeService });
-    const headers = { authorization: "Bearer test-move-route", "content-type": "application/json", "x-herdr-update": "1" };
-    const read = async () => (await (await fetch(`http://127.0.0.1:${server.port}/api/runtime/move`, { headers })).json()) as Extract<MovePlanResponse, { available: true }>;
-    const statusUntil = async (done: (status: MoveStatus) => boolean): Promise<MoveStatus> => {
-      for (const deadline = Date.now() + 30_000; ;) {
-        const { status } = await read();
-        if (done(status)) return status;
-        if (Date.now() > deadline) throw new Error(`the move's status stayed ${JSON.stringify(status)}`);
-        await Bun.sleep(100);
-      }
+  // The route moves a whole herdr session: a pane another run left at work in the shared test session (one killed before
+  // its cleanup, say) would hold every move here at "waiting". These run on a herdr session of their own, while the
+  // session the process would otherwise use is a disposable stand-in for the shared one, with a pane left at work in it.
+  describe("through the route, on a herdr session of its own", () => {
+    let shared: Awaited<ReturnType<typeof privateTestHerdr>> | null = null;
+    let own: Awaited<ReturnType<typeof privateTestHerdr>> | null = null;
+    const entered = process.env["HERDR_SOCKET"];
+    const restore = (value: string | undefined) => { if (value === undefined) delete process.env["HERDR_SOCKET"]; else process.env["HERDR_SOCKET"] = value; };
+    beforeAll(async () => {
+      shared = await privateTestHerdr(join(root, "s"));
+      own = await privateTestHerdr(join(root, "o"));
+      const left = await workspaceCreate({ cwd: root, label: "another-run" }, shared.socket);
+      await herdrRpc("pane.report_agent", { pane_id: left.root_pane.pane_id, source: "manual", agent: "codex", state: "working" }, shared.socket);
+      process.env["HERDR_SOCKET"] = shared.socket;
+    }, TEST_MS);
+    afterAll(async () => {
+      restore(entered);
+      const stops = await Promise.allSettled([own?.stop(), shared?.stop()]);
+      for (const stop of stops) if (stop.status === "rejected") throw stop.reason;
+    }, TEST_MS);
+    const onOwnHerdr = async <T>(run: () => Promise<T>): Promise<T> => {
+      const before = process.env["HERDR_SOCKET"];
+      process.env["HERDR_SOCKET"] = own!.socket;
+      try { return await run(); } finally { restore(before); }
     };
-    const created = await workspaceCreate({ cwd: root, label: "route" });
-    const pane = created.root_pane.pane_id;
-    await herdrRpc("pane.report_agent", { pane_id: pane, source: "manual", agent: "codex", state: "working" });
-    try {
-      const { plan } = await read();
-      expect((await fetch(`http://127.0.0.1:${server.port}/api/runtime/move`, { method: "POST", headers, body: JSON.stringify({ revision: plan.revision }) })).status).toBe(202);
-      expect((await read()).status.state).toBe("waiting");
-      await herdrRpc("pane.release_agent", { pane_id: pane, source: "manual", agent: "codex" });
-      const status = await statusUntil((now) => now.state !== "waiting" && now.state !== "moving");
-      return { status, asked, pane };
-    } finally {
-      await server.stop();
-      await workspaceClose(created.workspace.workspace_id).catch(() => undefined);
+
+    const facts: HerdrRuntimeFacts = { serving: "herdr", source: "detected", tui: { installed: true, running: true }, app_installed: false, switch_to: "herdr-core", locked: null };
+    async function viaRoute(answer: { ok: true } | { ok: false; status: number; code: string; message: string }) {
+      const asked: unknown[] = [];
+      const runtimeService: RuntimeService = { facts: () => facts, request: (target) => { asked.push(target); return answer; } };
+      const server = createServer({ port: 0, hostname: "127.0.0.1", token: "test-move-route", stateDir: mkdtempSync(join(root, "route-")), runtimeService });
+      const headers = { authorization: "Bearer test-move-route", "content-type": "application/json", "x-herdr-update": "1" };
+      const read = async () => (await (await fetch(`http://127.0.0.1:${server.port}/api/runtime/move`, { headers })).json()) as Extract<MovePlanResponse, { available: true }>;
+      const statusUntil = async (done: (status: MoveStatus) => boolean): Promise<MoveStatus> => {
+        for (const deadline = Date.now() + 30_000; ;) {
+          const { status } = await read();
+          if (done(status)) return status;
+          if (Date.now() > deadline) throw new Error(`the move's status stayed ${JSON.stringify(status)}`);
+          await Bun.sleep(100);
+        }
+      };
+      const created = await workspaceCreate({ cwd: root, label: "route" });
+      const pane = created.root_pane.pane_id;
+      await herdrRpc("pane.report_agent", { pane_id: pane, source: "manual", agent: "codex", state: "working" });
+      try {
+        const { plan } = await read();
+        expect((await fetch(`http://127.0.0.1:${server.port}/api/runtime/move`, { method: "POST", headers, body: JSON.stringify({ revision: plan.revision }) })).status).toBe(202);
+        expect((await read()).status.state).toBe("waiting");
+        await herdrRpc("pane.release_agent", { pane_id: pane, source: "manual", agent: "codex" });
+        const status = await statusUntil((now) => now.state !== "waiting" && now.state !== "moving");
+        return { status, asked, pane };
+      } finally {
+        await server.stop();
+        await workspaceClose(created.workspace.workspace_id).catch(() => undefined);
+      }
     }
-  }
-  const live = async () => (await hc!.call("terminal.list", { all: true })).terminals.filter((terminal) => terminal.state === "live" && terminal.labels?.["ovis.move"]);
+    const live = async () => (await hc!.call("terminal.list", { all: true })).terminals.filter((terminal) => terminal.state === "live" && terminal.labels?.["ovis.move"]);
 
-  it("waits for a pane at work, goes once it is done, builds everything on herdr-core and switches", async () => {
-    const before = new Set((await live()).map((terminal) => terminal.address));
-    const { status, asked } = await viaRoute({ ok: true });
-    expect(status).toEqual({ state: "done" });
-    expect(asked).toEqual(["herdr-core"]);
-    const built = (await live()).filter((terminal) => !before.has(terminal.address));
-    expect(built.length).toBe((await sessionSnapshot()).panes.length + 1);
-    for (const terminal of built) await hc!.call("terminal.kill", { terminal: terminal.address });
-  }, TEST_MS);
+    it("waits for a pane at work, goes once it is done, builds everything on herdr-core and switches", () => onOwnHerdr(async () => {
+      const before = new Set((await live()).map((terminal) => terminal.address));
+      const { status, asked } = await viaRoute({ ok: true });
+      expect(status).toEqual({ state: "done" });
+      expect(asked).toEqual(["herdr-core"]);
+      const built = (await live()).filter((terminal) => !before.has(terminal.address));
+      expect(built.length).toBe((await sessionSnapshot()).panes.length + 1);
+      await endBuilt(built.map((terminal) => terminal.address));
+    }), TEST_MS);
 
-  it("ends everything it built on herdr-core when the launcher refuses the switch, and leaves herdr as it was", async () => {
-    const before = new Set((await live()).map((terminal) => terminal.address));
-    const panesBefore = (await sessionSnapshot()).panes.length;
-    const { status, asked, pane } = await viaRoute({ ok: false, status: 409, code: "runtime_locked", message: "locked" });
-    expect(status).toMatchObject({ state: "rolled_back", reason: "switch_refused: locked" });
-    expect(asked).toEqual(["herdr-core"]);
-    expect((await live()).filter((terminal) => !before.has(terminal.address))).toEqual([]);
-    expect((await sessionSnapshot()).panes.length).toBe(panesBefore);
-    expect(pane).not.toBe("");
-  }, TEST_MS);
+    it("ends everything it built on herdr-core when the launcher refuses the switch, and leaves herdr as it was", () => onOwnHerdr(async () => {
+      const before = new Set((await live()).map((terminal) => terminal.address));
+      const panesBefore = (await sessionSnapshot()).panes.length;
+      const { status, asked, pane } = await viaRoute({ ok: false, status: 409, code: "runtime_locked", message: "locked" });
+      expect(status).toMatchObject({ state: "rolled_back", reason: "switch_refused: locked" });
+      expect(asked).toEqual(["herdr-core"]);
+      expect((await live()).filter((terminal) => !before.has(terminal.address))).toEqual([]);
+      expect((await sessionSnapshot()).panes.length).toBe(panesBefore);
+      expect(pane).not.toBe("");
+    }), TEST_MS);
+
+  });
 
   // a resumed agent in a split whose folder is gone: its shell starts home, not in the first pane's folder,
   // and the move goes on only once the agent runs the conversation it was given
@@ -182,12 +223,98 @@ describe.skipIf(!bin)("move of herdr's session to a real herdr-core", () => {
     expect(journal.state).toBe("committed");
     const live = terminals.filter((terminal) => terminal.state === "live");
     expect(live.map((terminal) => terminal.cwd).sort()).toEqual([join(root, "left-kept-session"), homedir()].sort());
-    for (const terminal of live) await hc!.call("terminal.kill", { terminal: terminal.address });
+    // the resumed agent's pane carries the move's own labels and no other: nothing reads another
+    const ovisLabels = (terminal: (typeof live)[number]) => Object.keys(terminal.labels ?? {}).filter((key) => key.startsWith("ovis.")).sort();
+    expect(live.map(ovisLabels)).toEqual([ovisLabels(live[0]!), ovisLabels(live[0]!)]);
+    await endBuilt(live.map((terminal) => terminal.address));
   }, TEST_MS);
 
   it("rolls back when the agent started on herdr-core comes up, then refuses its conversation and quits", async () => {
     const { journal, terminals } = await resumeInSplit("refused");
     expect([journal.state, journal.reason]).toEqual(["rolled_back", "resume_unconfirmed"]);
     expect(terminals.filter((terminal) => terminal.state === "live")).toEqual([]);
+  }, TEST_MS);
+
+  // the person switched back to herdr after a move: its terminals still run on herdr-core
+  it("refuses a second move while an earlier move's terminals live, and ends only this server's own shells with a plain shell in front, after a confirm", async () => {
+    const runtimeService: RuntimeService = { facts: () => ({ serving: "herdr", source: "detected", tui: { installed: true, running: true }, app_installed: false, switch_to: "herdr-core", locked: null }), request: () => ({ ok: true }) };
+    const serverState = mkdtempSync(join(root, "route-"));
+    const server = createServer({ port: 0, hostname: "127.0.0.1", token: "test-move-previous", stateDir: serverState, runtimeService });
+    try {
+      // this server's own move (its journal in its state folder), and one another Ovis made to the same herdr-core
+      const dirs = Object.fromEntries(["idle", "sleeping", "replaced", "scripted", "other"].map((name) => [name, join(root, `earlier-${name}`)]));
+      for (const dir of Object.values(dirs)) mkdirSync(dir);
+      const shellsPlan = (move: string, cwds: string[]): MovePlan => {
+        const ids = cwds.map((_cwd, index) => `${move}-${index}`);
+        const tree = ids.slice(1).reduce<MovePlan["workspaces"][number]["tabs"][number]["root"]>((node, pane) => ({ split: "right", ratio: 0.5, first: node, second: { pane } }), { pane: ids[0]! });
+        return { ready: true, revision: "r", workspaces: [{ workspace_id: move, name: move, tabs: [{ tab_id: `${move}-t`, name: "1", root: tree }] }], panes: ids.map((pane_id, index) => ({ pane_id, cwd: cwds[index]!, name: null, verdict: { kind: "shell" } })) };
+      };
+      const commit = async (state: string, port: number, move: string, cwds: string[]) => {
+        const destination = await coreDestination(state, move);
+        try {
+          const source = herdrSource(() => false, async () => null, (_pane, task) => Promise.resolve(task()));
+          expect((await runMove(state, port, move, shellsPlan(move, cwds), source, destination, { switchRuntime: () => null })).state).toBe("committed");
+        } finally { destination.close(); }
+      };
+      await commit(serverState, server.port!, "own-move", [dirs.idle!, dirs.sleeping!, dirs.replaced!, dirs.scripted!]);
+      await commit(stateDir, 7999, "other-move", [dirs.other!]);
+      const live = async () => (await hc!.call("terminal.list", { all: true })).terminals.filter((terminal) => terminal.state === "live" && terminal.labels?.["ovis.move"]);
+      const at = async (cwd: string) => (await live()).find((terminal) => terminal.cwd === cwd)!;
+
+      // typed into a shell as a person would, through the core's own adapter; the core's report of what is in front is awaited
+      const events = new HcConnection(() => spawnHcConnect(bin!, env));
+      const wire = startCoreWire(events, join(root, "type.sock"));
+      try {
+        const type = async (address: string, line: string, front: (data: { pid?: number; name?: string; argv?: string[] }) => boolean) => {
+          const seen = Promise.withResolvers<void>();
+          let pending = "";
+          await events.open("events.subscribe", { terminal: address }, {
+            onData: (payload) => {
+              pending += Buffer.from(payload).toString();
+              for (let at = pending.indexOf("\n"); at !== -1; at = pending.indexOf("\n")) {
+                const note = JSON.parse(pending.slice(0, at)) as { params?: { type?: string; data?: { pid?: number; name?: string; argv?: string[] } } };
+                pending = pending.slice(at + 1);
+                if (note.params?.type === "foreground" && front(note.params.data ?? {})) seen.resolve();
+              }
+            },
+            onClose: () => seen.reject(new Error(`the event stream ended before ${line} was in front`)),
+          });
+          await paneSendText(address, `${line}\r`, wire.address);
+          await seen.promise;
+        };
+        await type((await at(dirs.sleeping!)).address, "sleep 900", (data) => data.name === "sleep");
+        // the shell's own pid, so no longer a shell: a program it was replaced by, and a shell running a command string
+        const replaced = await at(dirs.replaced!);
+        await type(replaced.address, "exec sleep 901", (data) => data.pid === replaced.pid && data.name === "sleep");
+        const scripted = await at(dirs.scripted!);
+        await type(scripted.address, "exec sh -c 'sleep 902; true'", (data) => data.pid === scripted.pid && data.argv?.[1] === "-c");
+      } finally { await wire.stop(); events.close(); }
+
+      const headers = { authorization: "Bearer test-move-previous", "content-type": "application/json", "x-herdr-update": "1" };
+      const url = `http://127.0.0.1:${server.port}/api/runtime/move`;
+      const read = async () => (await (await fetch(url, { headers })).json()) as Extract<MovePlanResponse, { available: true }>;
+      const post = async (path: string, body: unknown) => { const response = await fetch(`${url}${path}`, { method: "POST", headers, body: JSON.stringify(body) }); return [response.status, await response.json()] as [number, Record<string, unknown> & { error?: { code: string } }]; };
+      const before = await read();
+      // hc lists terminals in the order it made them: compared by folder
+      type Left = { checked?: boolean; shells?: number; running?: { command: string; cwd: string }[]; others?: number };
+      const byCwd = (a: { cwd: string }, b: { cwd: string }) => a.cwd.localeCompare(b.cwd);
+      const sorted = (previous: unknown): Left => { const left = previous as Left; return left.running ? { ...left, running: [...left.running].sort(byCwd) } : left; };
+      expect(sorted(before.previous)).toEqual({ checked: true, shells: 1, running: [
+        { command: "sleep", cwd: dirs.sleeping! }, { command: "sleep", cwd: dirs.replaced! }, { command: "sh", cwd: dirs.scripted! },
+      ].sort(byCwd), others: 1 });
+      expect((await post("", { revision: before.plan.revision })).map((part, index) => index === 0 ? part : (part as { error?: { code: string } }).error?.code)).toEqual([409, "previous_move_running"]);
+
+      // the confirm names what it ends, and ends exactly that
+      const [offered, offer] = await post("/end-previous", {});
+      expect([offered, (offer as { shells?: unknown }).shells]).toEqual([200, [{ cwd: dirs.idle }]]);
+      const [confirmed, result] = await post("/end-previous", { token: offer["token"] });
+      expect(confirmed).toBe(200);
+      expect({ ended: result["ended"], skipped: result["skipped"], previous: sorted(result["previous"]) }).toEqual({ ended: 1, skipped: 0, previous: { ...sorted(before.previous), shells: 0 } });
+      const byText = (a: string, b: string) => a.localeCompare(b);
+      expect((await live()).map((terminal) => terminal.cwd).sort(byText)).toEqual([dirs.sleeping!, dirs.replaced!, dirs.scripted!, dirs.other!].sort(byText));
+      expect((await post("/end-previous", { token: offer["token"] }))[1].error?.code).toBe("no_offer");
+      await endBuilt((await live()).map((terminal) => terminal.address));
+      expect((await read()).previous).toBeUndefined();
+    } finally { await server.stop(); }
   }, TEST_MS);
 });

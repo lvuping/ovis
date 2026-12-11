@@ -14,12 +14,13 @@ import type { MoveReceipt } from "../platform/order-sequence.ts";
 import { agentFault, agentLaunch, type AgentPayload } from "../panes/agent-launch.ts";
 import { createDirectory, expandedDirectory, listDirectories } from "../services/files/directories.ts";
 import { HerdrError, paneMoveToNewTab, sessionSnapshot, tabClose, tabCreate, tabMove, tabRename, workspaceClose, workspaceCreate, workspaceMove, workspaceRename, worktreeCreate, worktreeList, worktreeOpen, worktreeRemove } from "../herdr/client.ts";
-import { badRequest, conflictResponse, errorResponse, isJsonObject, jsonResponse, readJsonObject, requestFault, setRequestRoute, wordedHeaders } from "../platform/http.ts";
+import { badRequest, conflictResponse, isJsonObject, jsonResponse, readJsonObject, setRequestRoute } from "../platform/http.ts";
+import { errorResponse, requestFault, wordedHeaders } from "../herdr/worded-errors.ts";
 import { paneContext } from "../agents/common/pane-context.ts";
 import { PullRequestError, mergeInputOf, mergePullRequest, pullRequestLog, pullRequestView } from "../services/files/pull-request.ts";
 import { repoDiffResponse } from "../services/files/repo-diff.ts";
 import { repoLogResponse } from "../services/files/repo-log.ts";
-import type { ShellAgentLocator } from "../agents/common/shell-agent.ts";
+import type { ShellAgentLocator } from "../agents/shell-agents.ts";
 
 async function routeFolder(paneId: string | null, directory: string): Promise<string | Response> {
   if (!paneId && directory === "") return badRequest("missing_directory", "pane_id or directory query parameter is required");

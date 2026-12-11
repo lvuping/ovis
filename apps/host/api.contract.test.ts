@@ -24,7 +24,8 @@ import { VoiceService } from "./services/voice.ts";
 import { Telemetry } from "./services/telemetry.ts";
 import { telemetryHarnesses, type TelemetryActive, type TelemetryEvent, type TelemetryStatus } from "../../packages/protocol/telemetry.ts";
 import { NOTICE_VERSION } from "../../packages/protocol/telemetry-notice.ts";
-import { DEFAULT_SETTINGS, telemetrySettingsSnapshot } from "../web/src/lib/settings.ts";
+import { telemetrySettingsSnapshot } from "../web/src/lib/settings.ts";
+import { DEFAULT_SETTINGS } from "../web/src/lib/settings-model.ts";
 import { HerdrSocket } from "../web/src/lib/ws.ts";
 import { HerdrError, herdrRpc, paneRead, paneSplit, ping, sessionSnapshot, subscribeEvents, tabCreate, workspaceCreate, workspaceClose } from "./herdr/client.ts";
 import { startFakePushService, type FakePushService } from "./services/notify/push.fake.ts";
@@ -38,16 +39,17 @@ import type { RepoDiffFileList, RepoDiffFilePatch, RepoDiffRefs, SessionHistoryR
 import { claudeProjectDir } from "./agents/claude/claude-store.ts";
 import { testShellEnv } from "../../scripts/test-shell.ts";
 import { PendingInputError, PendingInputs } from "./panes/pending-input.ts";
-import { loginPathProbe, ShellAgentLocator, type LoginPathProbe } from "./agents/common/shell-agent.ts";
+import { ShellAgentLocator } from "./agents/shell-agents.ts";
+import { loginPathProbe, type LoginPathProbe } from "./platform/login-shell.ts";
 import { DeviceStore } from "./services/access/devices.ts";
 import type { HerdrCoreFacts, HerdrRuntimeFacts, MachineEvent, MachineSettings } from "../../packages/protocol/machines.ts";
 import type { RuntimeService, SwitchAnswer } from "./herdr-core/runtime-choice.ts";
 import { MAX_MUTED_PANES, type SharedPreferences } from "../../packages/protocol/preferences.ts";
-import { OmoStatus } from "./agents/omo/omo-status.ts";
-import { omoJobTasks } from "./agents/omo/omo-jobs.ts";
-import { ClaudeSubagentStatus } from "./agents/claude/claude-subagents.ts";
+import { OmoStatus } from "./agents/common/line-status.ts";
+import { omoJobTasks } from "./agents/common/omo-jobs.ts";
 import { setFilePoolOptions } from "./platform/file-pool.ts";
 import { SLEEP } from "../../scripts/fixtures/sleep.ts";
+import { ClaudeSubagentStatus } from "./agents/claude/claude-subagent-status.ts";
 
 /**
  * Contract test for Ovis's HTTP + WS surface.
@@ -5992,7 +5994,7 @@ describe("access facts on /api/health", () => {
   });
 
   it("tells the runtime facts to a driving owner only, and takes a switch from that owner's own page only", async () => {
-    const facts: HerdrRuntimeFacts = { serving: "herdr", source: "detected", tui: { installed: true, running: true }, app_installed: true, switch_to: "herdr-core", locked: null };
+    const facts: HerdrRuntimeFacts = { serving: "herdr", source: "detected", tui: { installed: true, running: true }, app_installed: true, switch_to: "herdr-core", locked: null, default_runtime: "herdr" };
     const asked: unknown[] = [];
     let answer: SwitchAnswer = { ok: true };
     const runtime: RuntimeService = { facts: () => facts, request: (target) => { asked.push(target); return answer; } };

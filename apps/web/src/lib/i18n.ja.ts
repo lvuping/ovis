@@ -145,6 +145,7 @@ const BASE: Record<string, string> = {
   "{current} of {total}": "{total}件中{current}件目",
   "Recent folders": "最近のフォルダー",
   "Dismiss": "閉じる",
+  "OK": "OK",
   "Input line": "入力欄",
   "Settings": "設定",
   "PCs": "PC",
@@ -381,6 +382,7 @@ const BASE: Record<string, string> = {
   "This browser is not signed in to this PC any more. Pair it again in Settings → PCs & devices.": "このブラウザーはもうこの PC にサインインしていません。設定 → PCとデバイスでもう一度ペアリングしてください。",
   "That item no longer exists on the PC. Refresh and try again.": "その項目は PC にもうありません。更新してからもう一度お試しください。",
   "It changed on the PC while you were acting. Check it and try again.": "操作中に PC 側で変更されました。確認してからもう一度お試しください。",
+  "The move's details did not come in time. Try again.": "移行の情報が時間内に届きませんでした。もう一度お試しください。",
   "The PC took too long to answer. Try again.": "PC の応答に時間がかかりすぎました。もう一度お試しください。",
   "OpenCode did not confirm the answer. Check the question before sending again.": "OpenCode から回答の受信確認が届きませんでした。再送する前に質問を確認してください。",
   "The PC could not do that. Try again; if it keeps failing, restart Ovis on the PC.": "PC でその操作を実行できませんでした。もう一度お試しください。失敗が続く場合は PC で Ovis を再起動してください。",
@@ -735,6 +737,9 @@ const BASE: Record<string, string> = {
   "This can only be done on that PC itself.": "これはそのPC本体でしかできません。",
   "This PC is locked: only devices approved on its own screen can open it.": "このPCはロックされています。このPCの画面で承認したデバイスだけが開けます。",
   "Last checked {when}": "最終確認: {when}",
+  "Security downgraded. Update Ovis on {name}.": "セキュリティが低下しています。{name} の Ovis を更新してください。",
+  "Security downgraded: {name} turned its stronger encryption off.": "セキュリティが低下しました: {name} でより強力な暗号化がオフにされました。",
+  "{name} turned off stronger encryption.": "{name} が強化暗号化をオフにしました。",
 };
 
 export const JA_PARTS: Record<string, Record<string, string>> = {

@@ -143,6 +143,7 @@ const BASE: Record<string, string> = {
   "{current} of {total}": "{total}개 중 {current}",
   "Recent folders": "최근 폴더",
   "Dismiss": "닫기",
+  "OK": "확인",
   "Input line": "입력창",
   "Settings": "설정",
   "PCs": "PC",
@@ -379,6 +380,7 @@ const BASE: Record<string, string> = {
   "This browser is not signed in to this PC any more. Pair it again in Settings → PCs & devices.": "이 브라우저는 더 이상 이 PC에 로그인되어 있지 않습니다. 설정 → PC와 기기에서 다시 페어링하세요.",
   "That item no longer exists on the PC. Refresh and try again.": "그 항목은 PC에 더 이상 없습니다. 새로 고친 뒤 다시 시도하세요.",
   "It changed on the PC while you were acting. Check it and try again.": "작업하는 동안 PC에서 내용이 바뀌었습니다. 확인한 뒤 다시 시도하세요.",
+  "The move's details did not come in time. Try again.": "옮기기 정보가 제때 오지 않았습니다. 다시 시도하세요.",
   "The PC took too long to answer. Try again.": "PC가 너무 오래 응답하지 않았습니다. 다시 시도하세요.",
   "OpenCode did not confirm the answer. Check the question before sending again.": "OpenCode에서 답변을 받았는지 확인되지 않았습니다. 다시 보내기 전에 질문을 확인하세요.",
   "The PC could not do that. Try again; if it keeps failing, restart Ovis on the PC.": "PC에서 그 작업을 할 수 없었습니다. 다시 시도하고, 계속 실패하면 PC에서 Ovis를 다시 시작하세요.",
@@ -733,6 +735,9 @@ const BASE: Record<string, string> = {
   "This can only be done on that PC itself.": "그 PC에서만 할 수 있어요.",
   "This PC is locked: only devices approved on its own screen can open it.": "이 PC는 잠겨 있어요. 이 PC 화면에서 승인한 기기만 열 수 있어요.",
   "Last checked {when}": "마지막 확인: {when}",
+  "Security downgraded. Update Ovis on {name}.": "보안 수준이 낮아졌어요. {name} PC의 Ovis를 업데이트하세요.",
+  "Security downgraded: {name} turned its stronger encryption off.": "보안 수준이 낮아졌어요. {name} PC에서 더 강한 암호화를 껐어요.",
+  "{name} turned off stronger encryption.": "{name}에서 강화 암호화를 껐습니다.",
 };
 
 export const KO_PARTS: Record<string, Record<string, string>> = {

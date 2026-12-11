@@ -2,10 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { processStart } from "./check.ts";
 import { parseLaneLog } from "./ci-flakes.ts";
-import { buildShell, demoOnlyScripts, programName, processName, failureSite, longestFirst, quarantineNote, quarantineStatus, scriptTimeoutSeconds, serialBrowserScripts, shardScripts, stopReport, stopRun } from "./ci-browser-parallel.ts";
+import { givenDemoBuild, buildShell, demoOnlyScripts, programName, processName, failureSite, longestFirst, quarantineNote, quarantineStatus, scriptTimeoutSeconds, serialBrowserScripts, shardScripts, stopReport, stopRun } from "./ci-browser-parallel.ts";
 import { QUARANTINE, QUARANTINE_MAX_DAYS } from "./ci-browser-quarantine.ts";
 import type { StopIo } from "./ci-browser-parallel.ts";
 
@@ -576,8 +576,8 @@ describe("browser flake quarantine", () => {
   });
 
   /** The lane over one script that is not quarantined, whose stand-in fails its first run and passes after, or fails both. */
-  async function flakyLane(event: string, failsTwice = false, actions = false) {
-    const script = serialBrowserScripts().find((name) => !(name in QUARANTINE))!;
+  async function flakyLane(event: string, failsTwice = false, actions = false, soak = false, quarantined = false) {
+    const script = serialBrowserScripts().find((name) => quarantined === name in QUARANTINE)!;
     const name = script.replace(/^scripts\//, "").replace(/\.ts$/, "");
     const dir = mkdtempSync(join(tmpdir(), "browser-parallel-test-"));
     const bin = join(dir, "bin");
@@ -587,7 +587,7 @@ describe("browser flake quarantine", () => {
     try {
       const child = Bun.spawn([process.execPath, "scripts/ci-browser-parallel.ts"], {
         cwd: join(import.meta.dir, ".."),
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, BROWSER_SCRIPTS: script, BROWSER_EXCLUDE: "", BROWSER_SHARD: "", BROWSER_RETRY: "", CHECK_DIR: dir, GITHUB_ACTIONS: actions ? "true" : "", GITHUB_STEP_SUMMARY: "", GITHUB_EVENT_NAME: event, GITHUB_RUN_ID: "", RUNNER_NAME: "", GITHUB_JOB: "" },
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, BROWSER_SCRIPTS: script, BROWSER_EXCLUDE: "", BROWSER_SHARD: "", BROWSER_RETRY: "", CHECK_DIR: dir, GITHUB_ACTIONS: actions ? "true" : "", GITHUB_STEP_SUMMARY: "", GITHUB_EVENT_NAME: event, GITHUB_RUN_ID: "", GITHUB_RUN_ATTEMPT: "", GITHUB_SHA: "", RUNNER_NAME: "", GITHUB_JOB: "", OVIS_SOAK: soak ? "1" : "" },
         stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: 15_000,
       });
       const [text, , code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
@@ -603,8 +603,8 @@ describe("browser flake quarantine", () => {
     }
   }
 
-  it("fails a pull request's lane when a script that is not quarantined passes only on its second run", async () => {
-    const { script, code, text, summary, retried, records } = await flakyLane("pull_request");
+  it("fails a pull request's lane when a script that is not quarantined passes only on its second run, and records it", async () => {
+    const { script, code, text, summary, retried, records } = await flakyLane("pull_request", false, true);
     expect(code).toBe(1);
     expect(text).toContain(`FLAKY ${script} (`);
     expect(text).toContain("It is not quarantined, so it fails the lane");
@@ -612,19 +612,37 @@ describe("browser flake quarantine", () => {
     expect(summary.flaky).toEqual([script]);
     expect(summary.notQuarantined).toEqual([script]);
     expect(retried).toBe(true);
-    expect(records).toBeNull();
+    expect(records).toMatchObject([{ suite: "browser", file: script, retry: "passed", event: "pull_request" }]);
+    expect(text).toContain("the job still fails, as only a merge queue run lets a flake pass");
   });
 
   it("passes a merge queue run's lane over such a script, and records it in a warning ahead of the lane's own", async () => {
     const { script, code, text, summary, records } = await flakyLane("merge_group", false, true);
     expect(code).toBe(0);
     // GitHub keeps a step's first 10 warnings: the record, which the tracking issue reads, comes first
-    expect(text.indexOf("::warning title=Flaky test in the merge queue::")).toBeGreaterThan(-1);
-    expect(text.indexOf("::warning title=Flaky test in the merge queue::")).toBeLessThan(text.indexOf("::warning title=Flaky browser script::"));
+    expect(text.indexOf("::warning title=Flaky test recorded::")).toBeGreaterThan(-1);
+    expect(text.indexOf("::warning title=Flaky test recorded::")).toBeLessThan(text.indexOf("::warning title=Flaky browser script::"));
     expect(text).toContain("In a merge queue run that does not fail the lane");
     expect(parseLaneLog(text)).toEqual([{ script, outcome: "flaky", site: null, message: "AssertionError: a stub race" }]);
     expect(summary.notQuarantined).toEqual([script]);
-    expect(records).toEqual([{ suite: "browser", file: script, tests: [], run: null, runner: null, job: null }]);
+    expect(records).toEqual([{
+      suite: "browser", file: script, tests: [], retry: "passed", run: null, attempt: null, event: "merge_group", sha: null, runner: null, job: null,
+      resources: expect.objectContaining({ seconds: expect.any(Number), infraSuspect: expect.any(Boolean) }),
+    }]);
+  });
+
+  // quarantine entries come and go: with none, there is nothing to excuse
+  it.skipIf(Object.keys(QUARANTINE).length === 0)("fails a soak run's lane over a quarantined script that passes only on its second run, and records it", async () => {
+    const { script, code, records, text } = await flakyLane("workflow_dispatch", false, true, true, true);
+    expect(script in QUARANTINE).toBe(true);
+    expect(code).toBe(1);
+    expect(text).toContain("A soak run of main excuses nothing");
+    expect(text).not.toContain("so it does not fail the lane");
+    expect(text).toContain("1 of them in a soak run, which excuses none (!), which fails the lane");
+    // its record is in the log as soon as the script settled, before the summary and the warnings at the end
+    expect(text.indexOf("ovis-flake: ")).toBeGreaterThan(-1);
+    expect(text.indexOf("ovis-flake: ")).toBeLessThan(text.indexOf("Browser script summary"));
+    expect(records).toMatchObject([{ suite: "browser", file: script, retry: "passed", event: "workflow_dispatch" }]);
   });
 
   it("fails a merge queue run's lane over a script that fails its second run too", async () => {
@@ -721,5 +739,24 @@ describe("the scripts a change to the server alone leaves out", () => {
     await expect(buildShell([process.execPath, "-e", "process.exit(0)"])).resolves.toBeUndefined();
     await expect(buildShell([process.execPath, "-e", "console.log('shell-out'); console.error('shell-err'); process.exit(2)"]))
       .rejects.toThrow(/Hosted shell build failed:\s*shell-out\s*shell-err/);
+  });
+});
+
+describe("the demo build a run copies", () => {
+  it("is the one HERDR_DEMO_BUILD names when it holds the demo, none when unset, and an error when it holds no demo", () => {
+    const dir = mkdtempSync(join(tmpdir(), "given-demo-"));
+    try {
+      expect(givenDemoBuild({})).toBeNull();
+      expect(givenDemoBuild({ HERDR_DEMO_BUILD: "" })).toBeNull();
+      expect(() => givenDemoBuild({ HERDR_DEMO_BUILD: dir })).toThrow("holds no index.html");
+      writeFileSync(join(dir, "index.html"), "");
+      expect(() => givenDemoBuild({ HERDR_DEMO_BUILD: dir })).toThrow("holds no demo-transport.js");
+      writeFileSync(join(dir, "demo-transport.js"), "");
+      expect(givenDemoBuild({ HERDR_DEMO_BUILD: dir })).toBe(dir);
+      // a relative path is the one from where the run started, made absolute for the scripts, which start in the repository
+      expect(givenDemoBuild({ HERDR_DEMO_BUILD: relative(process.cwd(), dir) })).toBe(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

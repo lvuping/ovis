@@ -5,15 +5,19 @@ import { displayWidth, secretPrompt } from "../../../packages/protocol/secret-pr
 import { AGENT_INPUT_DRAFT_MESSAGE, CLAUDE_FOLDED_DRAFT_MESSAGE, FALLBACK_ENTER_WITHHELD_MESSAGE, GROK_SEND_UNCONFIRMED_MESSAGE, NO_AGENT_MESSAGE, submitNotTyped } from "../../../packages/protocol/submit-outcome.ts";
 import { agentPrompt, HerdrError, paneGet, paneProcessInfo, paneRead, paneScrollInfo, paneSendKeys, paneSendText, type ProcessInfo, faultOf, type HerdrFailureView } from "../herdr/client.ts";
 import { mirrorInput } from "../terminal/mirror-input.ts";
-import { paneAgentOf, resolveAgent, typingRoots } from "../agents/common/pane-context.ts";
+import { resolveAgent, typingRoots } from "../agents/common/pane-context.ts";
+import { paneAgentOf } from "../panes/pane-agent.ts";
 import { claudeProcesses, paneProcessRoots } from "../panes/conversation.ts";
 import { claudeRestoredPaste } from "../agents/claude/claude-store.ts";
 import type { CommandSend } from "../panes/outcome.ts";
 import { commandDataRoute, sendCodexTextAsData, sendCommandAsData } from "../panes/command-data-send.ts";
 import { processStartedAt } from "../platform/process-start.ts";
 import { isOmpProcess, ompLoadsIntegration } from "../agents/omp/omp.ts";
-import { processEnviron } from "../agents/omo/omo.ts";
-import { bindCommandProcess, CLAUDE_CLEAR_INPUT_KEYS, claudeBoxRows, claudeClearableDraft, claudeInputBoxContent, claudeInputDraft, foldedPlaceholder, claudeInputEmpty, claudeRestoredDraft, claudeRewindOpen, claudeSendAnywayBox, codexQuestionsCollapsed, heldCandidate, historyEndShowsLive, lastChatSubmitted, hermesInputDraft, noteCommandEvidence, noteSubmitted, parseInteractivePrompt, prepareCommandSend, viewportShowsLive } from "../panes/prompt.ts";
+import { processEnviron } from "../platform/process-env.ts";
+import { CLAUDE_CLEAR_INPUT_KEYS, claudeBoxRows, claudeClearableDraft, claudeInputBoxContent, claudeInputDraft, foldedPlaceholder, claudeInputEmpty, claudeRestoredDraft, claudeRewindOpen, claudeSendAnywayBox, historyEndShowsLive, viewportShowsLive } from "../agents/claude/claude-input.ts";
+import { hermesInputDraft } from "../agents/hermes/hermes-input.ts";
+import { bindCommandProcess, heldCandidate, lastChatSubmitted, noteCommandEvidence, noteSubmitted, prepareCommandSend } from "../panes/command-sends.ts";
+import { codexQuestionsCollapsed, parseInteractivePrompt } from "../panes/prompt-read.ts";
 import { agentPickerWaits, registry, SCREEN_READ_AGENTS } from "../dialogs/registry.ts";
 import { withoutEchoedDevinDraft } from "../dialogs/fallback.ts";
 import { codexOwnScreenOpen, CODEX_OWN_SCREEN_MESSAGE } from "../dialogs/codex.ts";
@@ -700,7 +704,7 @@ export function createSubmitText({ options, lastTyped, attachments, terminalAtta
           inTime();
         }
         if (pane) command = prepareCommandSend(pane, text, beforeScreen);
-        // an older app's bare /resume (prompt.ts olderAppResume): answered as pane-only, nothing typed
+        // an older app's bare /resume (command-sends.ts olderAppResume): answered as pane-only, nothing typed
         if (command?.withheld) { noteSubmitted(paneId, text, recorded(command)); return; }
         const snapshotTop = pane?.scroll?.max_offset_from_bottom;
         if (command && beforeScreen !== undefined && snapshotTop !== undefined) {

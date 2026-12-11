@@ -10,7 +10,7 @@ import type { MuxFrame } from "../../../packages/mux/relay-mux.ts";
 import type { MuxClock } from "../../../packages/mux/relay-mux-engine.ts";
 import { fromBase64Url, PAIR_APPROVAL_MS, pairCommitment, pairDigits, randomPairNonce, toBase64Url } from "../../../packages/crypto/relay-pair-sas.ts";
 import type { RelayPairingRequest, RemotePairingRequest, RemotePairingsEvent } from "../../../packages/protocol/machines.ts";
-import { readDeviceRegistry } from "../services/access/devices.ts";
+import { readDeviceRegistry } from "../services/access/device-registry.ts";
 import { remotePairingEvents } from "../routes/machine-pairing-events.ts";
 import { registerSnapshotPc } from "../account/listed-pc.test-helpers.ts";
 import { FakeAccountService } from "../../../packages/mux/account-service-fake.ts";
@@ -20,7 +20,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { importPublicKey } from "../../../packages/mux/relay-e2ee.ts";
 import { RelaySession } from "./session.ts";
 import { handleRelayRequest } from "./routes.ts";
-import type { RelaySessionOptions } from "./session.ts";
+import type { RelaySessionOptions } from "./session-options.ts";
 import { bounded, deferred, relayAccountFixture, relayConnection, relayDevice, relayFixture, TestClock } from "./test-helpers.ts";
 
 type Fixture = ReturnType<typeof relayFixture>;

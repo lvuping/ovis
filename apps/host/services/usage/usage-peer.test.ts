@@ -11,17 +11,17 @@ import { handleRequest, type ServerContext } from "../../routes/dispatch.ts";
 import { createServer } from "../../index.ts";
 import { legacyGrokPlaceKey, UsageService, USAGE_PROVIDERS } from "./usage.ts";
 import type { UsageContext, UsageProvider } from "./usage-read.ts";
+import { PeerUsageSync } from "./usage-peer.ts";
 import {
   MAX_PEER_ACCOUNTS,
   PEER_FAIL_BACKOFF_MS,
   PEER_POLL_MS,
   PEER_TIMEOUT_RETRY_MS,
   PEER_WARMING_RETRY_MS,
-  PeerUsageSync,
   usageAccountHash,
   type PeerSyncReportResult,
   type UsagePeer,
-} from "./usage-peer.ts";
+} from "./usage-peer-records.ts";
 
 const START = Date.parse("2026-10-01T12:00:00.000Z");
 const MINUTE = 60_000;
@@ -2152,7 +2152,8 @@ describe("HTTP routes /api/usage and /api/usage/peer authorization and isolation
     })).status).toBe(403);
 
     // 5. Account-joined relay row (phone or openAccountPc window tunnel): read-only pull OK (can_publish: false), push REFUSED 403
-    const { fixture, device, serverId } = await createListedPc((close) => closes.push(close));
+    // the stand-in usage, as every other server here: the real one reads this machine's own sign-ins
+    const { fixture, device, serverId } = await createListedPc((close) => closes.push(close), undefined, undefined, { usage: fakeUsage(20, now - 10 * MINUTE) });
     fixture.app.context.services.preferences.set({ settings: { showUsage: true } });
     const listedCtx: ServerContext = {
       ...fixture.app.context,
