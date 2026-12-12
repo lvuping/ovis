@@ -174,6 +174,42 @@ request per pane outstanding. The client's clock is an elapsed one, its expiry i
 guess, and it drops the permission whenever that clock may not have run (the page suspended or hidden, a jump): the
 margin covers a client clock running at least 6/7 as fast as the PC's, not a stopped one.
 
+The page's side is `apps/web/src/lib/terminalInput/typingLease.ts`, used only where `typing-lease` and `input-ledger`
+both reach the page (`HerdrSocket.typingLease()`); elsewhere prediction keeps its own sole-viewer gates. One owner per
+connection (`SessionLeases`) reads its lease frames and routes each to the pane it names, with request ids unique across
+the page's panes, terminals and connections, so a terminal never answers another pane's grant or revoke; a revoke is
+acked, and a lease the page ends is given back, only once every terminal showing that pane drew a frame without its
+guesses. The first key that could be guessed at a line editor's prompt asks for the lease, and a guess line starts only
+with a key sent while it is held, at a prompt drawn after any key that went unguessed. Keys renew it once half its time
+went, one request at a time; a request unanswered for a grant's life is given up. Giving the permission up in any way
+(it ran out, a pause of a second, the page hidden, frozen or hidden away, a clock jump, the connection or its carrier
+lost, a revoke) forgets the request still open, so its late answer grants nothing, and nothing is asked again until the
+ack or release went. A grant answering nothing open goes back and takes any newer request with it, and no grant at or
+below a seq the connection gave back is ever taken: the PC renews under the same seq. The carrier's loss is heard as the
+route goes, before any resume is tried. A socket that closes ends its leases with it: an ack or release still waiting
+for an erase is that connection's and never goes on the next one, whose server may number grants anew. Input the page sends a pane outside its typing (an input row's Enter, the composer) ends the line
+too: the PC takes it as the holder's own, so the lease does not hold it back. A cell of the edited line not awaiting an
+echo that changes (a write the PC never saw), wherever the cursor is, ends it like any guess the screen contradicts;
+that is checked at each draw and before each key's edit, the blank an insert would claim included, so a key typed
+before the frame that shows such a write never takes the changed cells for its own.
+
+Stamps only end guesses, and which stamp ends them follows what it says. A known `foreign` stamp ends the guess line as
+its frame arrives. An `unknown` stamp alone ends nothing while the lease holds: the server stamps `unknown` whenever no
+other writer was recorded in the range, the holder's own echo included (`InputLedger.stamp`), and under the lease no
+other Ovis writer's bytes go in before the guesses are erased, so the lease, not the stamp, is the proof. The other
+cases `unknown` covers end the line through their own signals: a replay carries `replay: true` and ends it at receipt;
+an attach that restarts sends `lease-end` (`ended`), then `input-ready` false, which end the line before its new paint;
+every piece of a paint carries `paint: true` and, as a replay does, ends the line at receipt and draws no prompt a line
+may start at, whatever stream it comes on; a reconnect is a new connection with no lease; and for a pane whose ledger record is missing or evicted, every
+Ovis write is still held at the gate while the lease holds (and the fence covers a predecessor's grants). This amends the design's rule that any `foreign` or
+`unknown` frame ends a line, which would end every line at its own first echo.
+
+One residual remains in the paint mark. The attach batch's delivery deadline (`ATTACH_BATCH_MAX_MS`,
+`apps/host/core/attach-batch.ts`) can end the first paint before hc's `PAINT_END`, so history delayed past it goes out
+unmarked and reads as live output, and a bracketed-paste-on inside it can count as a live prompt. That affects only
+what is drawn and doesn't bypass the first-key witness. Fixing it changes the pinned `AttachBatch`, so it is a gate for
+turning prediction on by default and needs the owner's approval for that pin then.
+
 The guarantee lives at the write gate, the ledger's hand-off. A sink gets its admission from the hand-off before its
 bytes go (`enter` now, or `admit`, which waits), and only that admission records the write in the ledger. While a
 lease is held, any other writer's hand-off (another connection's typing and its terminal's replies, composer, pending,
@@ -240,7 +276,11 @@ reads as unsupported. The lease covers Ovis's own writers only; the writers belo
 Writers that talk to hc or herdr directly are not in the ledger: herdr's own window, `hc attach`,
 `hc send` from an agent or a script, and the Ovis TUI (`apps/tui`), which writes to its own hc
 channel, its terminal's automatic replies included. hc does not report another client's input, so
-their writes reach a page's stamps as nothing.
+their writes reach a page's stamps as nothing. Nor does it report who is attached: its terminal record
+(`packages/hc/hc-api.generated.ts` `Terminal`), an attach's answer (`AttachResult`) and an events subscription
+(`SubscribeResult`) list no viewers, and `HolderInfo` is the core lock's holder, not a terminal's. So the PC cannot
+withhold a typing lease while another hc client is attached. A guess such a write contradicts is erased by the frame
+that shows the write (a cell the cursor passed shows something else); it is drawn only, and nothing is typed for it.
 
 ## Native input methods
 

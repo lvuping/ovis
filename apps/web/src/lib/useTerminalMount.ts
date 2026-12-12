@@ -41,11 +41,14 @@ import { createSessionListeners } from "./terminalSessionListeners.ts";
 import { createTouchSelection } from "./terminalTouchSelection.ts";
 import { createPresence } from "./terminalPresence.ts";
 import type { PredictiveEcho, PredictStatus } from "./terminalInput/predict.ts";
+import { sessionLeases, type LeaseTimers, type SessionLeases } from "./terminalInput/typingLease.ts";
 import { predictionStatus } from "./predictionStatus.ts";
 
 export type TerminalSelectionOffer = { pane: string; text: string; range: { start: number; end: number } | null; action?: "copy" };
 
 export interface TerminalMountDeps {
+  /** the typing lease's clocks: the page's elapsed and wall clocks unless a test drives them */
+  leaseTimers?: LeaseTimers;
   activeRef: RefObject<boolean>;
   /** the pane's agent as herdr reports it: OpenCode, and Codex where codexDrag is on, take a plain drag themselves (onMouseDown) */
   agentRef: RefObject<string | null>;
@@ -225,6 +228,11 @@ export function useTerminalMount(deps: TerminalMountDeps): void {
         if (path !== null) openFileRef.current?.(path);
         else openLink(event, uri);
       };
+      // the connection's typing leases (terminalInput/typingLease.ts), one owner for every terminal on it: set once the
+      // connection is known, below
+      let leases: SessionLeases | null = null;
+      // input this page sent the pane that was not its typing (a line, the composer, a secret)
+      const untyped = (): number => (paneRef.current === null ? 0 : socket.inputCount(paneRef.current) - m.ownInputs);
       const termOptions = {
         convertEol: false,
         // a program's own DECSCUSR still changes the cursor
@@ -251,11 +259,15 @@ export function useTerminalMount(deps: TerminalMountDeps): void {
         // read at every draw: a pane watched, mirrored, followed, recovering, an agent's or holding a draft draws no guess
         predictionAllowed: () => !observeRef.current && !followRef.current && mirroredRef.current !== true && deps.agentRef.current === null
           && m.recoveringPane === null && draftHeldForRef.current !== paneRef.current,
-        // another device views the pane: watching it, or sizing it in this tab's place
+        // a PC that grants the lease end to end: it alone permits guesses, and holds every other Ovis writer for them
+        predictionLease: () => (leases !== null && paneRef.current !== null && socket.typingLease() ? leases.lease(paneRef.current) : null),
+        // where it does not: another device views the pane, watching it, or sizing it in this tab's place
         predictionShared: () => observeRef.current || keepsCoreGrid()
           || (sharedGridRef.current !== null && (sharedGridRef.current.cols !== term.cols || sharedGridRef.current.rows !== term.rows)),
-        // input this page did not type (a line, the composer, a secret) or another client sizing the pane
-        predictionLifetime: () => m.foreignGrids + (paneRef.current === null ? 0 : socket.inputCount(paneRef.current) - m.ownInputs),
+        // and another client sizing the pane
+        predictionTypists: () => m.foreignGrids,
+        // with a lease or without: the PC takes input this page sent outside its typing as the holder's own
+        predictionUntyped: untyped,
         onPredictionStatus: (status: PredictStatus) => { if (activeRef.current) predictionStatus.set(status); },
       };
       const term = new GhosttyTerminal(termOptions);
@@ -531,6 +543,8 @@ export function useTerminalMount(deps: TerminalMountDeps): void {
       const session = machineSessions?.get(machineId) ?? new MachineSession(machineId);
       const socket = session.socket;
       sessionRef.current = session;
+      leases = sessionLeases(socket, deps.leaseTimers);
+      const detachLease = leases.attach({ pane: () => paneRef.current, lose: (then) => term.losePredictions(then) });
       // On a herdr-core server (`terminal-history`) this terminal keeps the scrollback, as VS Code's does (the wheel scrolls it natively
       // unless the program reads the mouse, touch below), Settings' bytes of it; herdr's TUI keeps its own. Returns whether it changed.
       const syncHistory = (): boolean => {
@@ -730,6 +744,7 @@ export function useTerminalMount(deps: TerminalMountDeps): void {
         window.removeEventListener("online", onOnline);
         mouse.detachCopy();
         presence.detach();
+        detachLease();
         waitList.dispose();
         typeAheadRef.current = () => {};
         keyboardHoldsRef.current = () => false;

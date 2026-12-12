@@ -72,8 +72,11 @@ export function createSessionListeners(m: TerminalMount) {
         chatDeltaRef.current?.(message);
       }
       // numbered as it arrives, before the readiness it brings can send a held key (noteInputReady): only frames received
-      // after a key can echo it (terminalInput/predict.ts)
-      const outputSeq = message.type === "pty-data" && message.pane_id === paneRef.current && !releasedRef.current ? numberOutput(message.flow?.stream_id, message.replay !== true)
+      // after a key can echo it (terminalInput/predict.ts). A paint's piece, and output the PC stamps as following another
+      // writer's bytes, end the guesses as they arrive, as a replay does, and draw no prompt a line may start at
+      const outputSeq = message.type === "pty-data" && message.pane_id === paneRef.current && !releasedRef.current
+        ? numberOutput(message.flow?.stream_id, message.replay !== true && message.paint !== true
+          && !(message.writes !== undefined && message.writes.unknown !== true))
         : message.type === "watch-data" && message.pane_id === paneRef.current && releasedRef.current && watchingRef.current && presentedRef.current ? numberOutput(undefined, false)
           : null;
       noteInputReady();

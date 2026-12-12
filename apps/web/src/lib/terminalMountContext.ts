@@ -83,8 +83,8 @@ export interface TerminalMount {
   beganMark: number | null;
   pinch: Pinch | null;
   pinchWatchPending: boolean;
-  /** typing drawn ahead of its echo (terminalInput/predict.ts): output frames received for the pane, keys the typing
-   *  sent, and the times another client sized the pane */
+  /** typing drawn ahead of its echo (terminalInput/predict.ts): output frames received for the pane, keys the typing sent
+   *  (any other input this page sent ends a line), and where no typing lease is granted the times another client sized it */
   outputFramesReceived: number;
   ownInputs: number;
   foreignGrids: number;
