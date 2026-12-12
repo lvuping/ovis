@@ -227,7 +227,11 @@ describe("the PC's end of a carrier", () => {
       expect(exported).toBeDefined();
       expect(exported!.every((byte) => byte === 0)).toBe(true);
       expect(handed).toBeUndefined();
-    } finally { spy.mockRestore(); }
+    } finally {
+      spy.mockRestore();
+      // the client whose hello was taken: its handshake, and the retry timer it keeps, end with its transport
+      client.onclose?.(1000, "the test is over");
+    }
   });
 
   it("E-12: a resume-key hook that throws rejects the open, its key is zeroed and the channel nobody holds is closed", async () => {
