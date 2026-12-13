@@ -135,8 +135,16 @@ test("keeps the completed import on screen if its refreshed plan no longer offer
   await open();
   const freshPlan = dialog()?.querySelector<HTMLButtonElement>("footer .btn-primary");
   expect(freshPlan).not.toBeNull();
+  const poll = intervalSpy.mock.calls.find(([, delay]) => delay === 2000)?.[0];
+  if (typeof poll !== "function") throw new Error("the import dialog did not start polling");
+  const previous = Response.json(answer);
+  const delayed = Promise.withResolvers<Response>();
+  fetchSpy.mockReturnValueOnce(delayed.promise);
+  poll();
   answer = { available: true, mode: "import", plan, status: { state: "done" } };
   await act(async () => { freshPlan!.click(); });
   await until(() => dialog()?.querySelector("footer .btn-primary") === null);
+  await act(async () => { delayed.resolve(previous); });
   expect(dialog()?.dataset["view"]).toBe("done");
+  expect(dialog()?.querySelector("footer .btn-primary")).toBeNull();
 });

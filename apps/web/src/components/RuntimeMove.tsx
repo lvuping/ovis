@@ -195,7 +195,8 @@ function RuntimeMoveDialog({ answer, mode, onAnswer, onClose, onSwitchOnly, onOp
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose, pending]);
-  useMovePlanPoll(true, (next) => { onAnswer(next); setError(null); }, (reason) => setError(said(reason)));
+  // An earlier poll must not replace the plan fetched by a button press.
+  useMovePlanPoll(!pending, (next) => { onAnswer(next); setError(null); }, (reason) => setError(said(reason)));
   // a move's end restarts the server on herdr-core; an import's builds on the core it serves, so nothing restarts
   useEffect(() => { if (status.state === "done" && mode === "move") follow(); }, [status.state, mode, follow]);
   useEffect(() => { if (view !== "waiting") setConfirming(null); }, [view]);
@@ -218,7 +219,11 @@ function RuntimeMoveDialog({ answer, mode, onAnswer, onClose, onSwitchOnly, onOp
     onAnswer(await fetchMovePlan());
   });
   const cancel = () => act(async () => { await cancelMove(); onAnswer(await fetchMovePlan()); });
-  const again = () => act(async () => { onAnswer(await fetchMovePlan()); setAcknowledged(true); });
+  const again = () => act(async () => {
+    const next = await fetchMovePlan();
+    onAnswer(next);
+    setAcknowledged(next.status.state !== "done" || (next.available && next.can_import_again === true));
+  });
   // the agents the server offers to reopen, as drawn: the click names that move and those agents, so the server starts
   // none it did not show and none of a later move. A second press before the button is drawn disabled sends nothing
   const offer = status.state === "interrupted" ? status.reopen ?? null : null;
