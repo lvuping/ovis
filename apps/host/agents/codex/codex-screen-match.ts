@@ -222,6 +222,13 @@ export function beforeVoiceTip(lines: readonly string[], end: number): number {
   return end;
 }
 
+export function hasVoiceTip(screen: string): boolean {
+  if (!screen.includes("  └ Tip:")) return false;
+  const lines = footedView(screen.slice(Math.max(0, screen.lastIndexOf("OpenAI Codex (v")))).split("\n").map((line) => line.replace(/\r$/, ""));
+  const footer = idleTurnFooter(lines);
+  return footer !== null && beforeVoiceTip(lines, footer - 1) < footer - 1;
+}
+
 /**
  * The answer a screen shows Codex finished last (idleTurnFooter), with the prompt of its turn, both
  * whitespace-collapsed: an answer block (its "•" line and the indented lines it wraps onto) directly above

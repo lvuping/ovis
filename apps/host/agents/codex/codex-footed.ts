@@ -50,16 +50,13 @@ export function footedTailTranscript(screen: string, candidates: { path: string;
     if (turn === null || turn.path !== own.path || !askedAsShown(turn.asked, footed.rows) || turn.askedElsewhere(true)) return null;
   }
   if (candidates.some((candidate) => underWay(candidate, wholeRead))) return null;
-  const others = leads().filter((lead) => lead.path !== own.path);
-  for (const reading of readings) {
-    const anchor = normalizeDisplay(markedDisplay(reading)).slice(-160);
-    const bare = bareLetters(reading).slice(-160);
-    if (bare.length < 48) return null;
-    const words = footed === null ? wordsEnding(withoutParens(reading), anchor.length, /[^\p{L}]+/u) : null;
-    if (candidates.some((candidate) => candidate.path !== own.path && saidBy(candidate, anchor, bare, words))) return null;
-    if (others.some((lead) => saidInLead(lead.text, anchor, bare, words))) return null;
-  }
-  return own.path;
+  // Both readings compete above, but the stock tip alone can occur in an unrelated prompt.
+  const anchor = letters.slice(-160);
+  const bare = bareLetters(drawn).slice(-160);
+  if (bare.length < 48) return null;
+  const words = footed === null ? wordsEnding(withoutParens(drawn), anchor.length, /[^\p{L}]+/u) : null;
+  if (candidates.some((candidate) => candidate.path !== own.path && saidBy(candidate, anchor, bare, words))) return null;
+  return leads().some((lead) => lead.path !== own.path && saidInLead(lead.text, anchor, bare, words)) ? null : own.path;
 }
 
 export function footedShortTranscript(screen: string, candidates: { path: string; text: string }[], owners: ReadonlySet<string>, whole: (path: string) => boolean = () => false): string | null {

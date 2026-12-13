@@ -11,7 +11,7 @@ import { resolveAgent } from "../common/pane-context.ts";
 import { codexStartScreenUnused } from "../common/start-screen.ts";
 import { windowsHeldFile } from "../../platform/windows-held-file.ts";
 import { type RecordValue, record, string, UUID, contentText, parseCodexTranscript } from "./codex-transcript-parser.ts";
-import { normalizeDisplay, promptKey, markedDisplay, codexScreenParts, answerAnchor, collapsed, completedAnswerMatches, idleTurnFooter, footedAnswer, stampOf, type Candidate, lastTurnOf, footedView, turnless, shownBlocks, type Anchor, spoken, answersOf, turnsOf, saidText, type Said, mayShowWords, cutAtLinkTargets, newestAnswersShown } from "./codex-screen-match.ts";
+import { normalizeDisplay, promptKey, markedDisplay, codexScreenParts, answerAnchor, collapsed, completedAnswerMatches, idleTurnFooter, hasVoiceTip, footedAnswer, stampOf, type Candidate, lastTurnOf, footedView, turnless, shownBlocks, type Anchor, spoken, answersOf, turnsOf, saidText, type Said, mayShowWords, cutAtLinkTargets, newestAnswersShown } from "./codex-screen-match.ts";
 import { type CodexFirstExchangeCandidate, normalizePrompt, codexExchanges, displayedFirstExchange, matchingCodexExchanges } from "./codex-first-exchange.ts";
 import { HELD_THREAD_LIMIT, heldThreadIds, tailSaid, scanSaid, HISTORY_BYTES, shownAnswers } from "./codex-held-threads.ts";
 import { rolloutHeader, ROLLOUT_NAME, codexPeersIn, storedCwdCondition, storeRolloutPath, compressedRollout, codexRolloutPath } from "./codex-rollout-paths.ts";
@@ -332,6 +332,8 @@ export function matchCodexTranscript(screen: string, candidates: { path: string;
   const renderedBlocks = screenBlocks.flatMap((block) => block.bulleted ? [{ text: block.text, letters: normalizeDisplay(block.text) }] : []);
   const parsed = candidates.map(turnsOf);
   const footed = blocks ? null : footedAnswer(screen.slice(Math.max(0, screen.lastIndexOf("OpenAI Codex (v"))));
+  // Without a prompt and bullet the visible reply may only be the end of a longer answer.
+  if (!blocks && footed === null && hasVoiceTip(screen)) return null;
   const turn = footed === null ? null : footedTurnOwner(footed, candidates, displays, footerOwners);
   if (footed !== null && footed.texts.length > 1 && turn === null) return null;
   const footedOwner = turn !== null && footed!.prompts.includes(collapsed(turn.asked)) && !turn.askedElsewhere(false)
@@ -1074,6 +1076,10 @@ async function lastTurnConversation(paneId: string, processes: string, screen: s
       const whole = (path: string): boolean => wholeReads.get(path) ?? (wholeReads.set(path, readWhole(path)), wholeReads.get(path)!);
       const others = store.beside.map((path) => historyTailWithLead(path, 1024 * 1024, home));
       const every = [...candidates, ...store.beside.map((path, at) => ({ path, text: others[at]!.text }))].map(withCutPrompt);
+      if (hasVoiceTip(view)) {
+        const complete = matchCodexTranscript(view, every.filter((candidate) => !onlyStarted(candidate)));
+        if (complete !== null) return complete;
+      }
       const short = footedShortTranscript(screen, every, owners, whole);
       if (short !== null) return short;
       const leads = () => [...candidates.flatMap((candidate) => whole(candidate.path) ? [] : [{ path: candidate.path, text: historyTailWithLead(candidate.path, 1024 * 1024, home).lead }]),
@@ -1081,7 +1087,9 @@ async function lastTurnConversation(paneId: string, processes: string, screen: s
       const tail = footedTailTranscript(screen, every, owners, whole, leads);
       return tail !== null && every.some((candidate) => candidate.path !== tail && Object.keys(record(rolloutHeader(candidate.path)?.history_base)).length > 0 && !chainComplete(candidate.path, home)) ? null : tail;
     });
-    return found === null || (loadedOnly && !store.loaded.has(found)) ? null : { found, known: store.known };
+    if (found === null || (loadedOnly && !store.loaded.has(found))) return null;
+    if (!owners.has(found) && (!store.loaded.has(found) || await loadedConversation(screen, candidates.map(({ path }) => path), home) !== found)) return null;
+    return { found, known: store.known };
   } catch { return null; }
 }
 
@@ -1289,8 +1297,9 @@ export async function codexTranscriptPath(paneId: string, cwd: string, home = de
     try { return [{ path, text: codexHistoryTail(path, 1024 * 1024, home) }]; } catch { return []; }
   });
   const scrutinized = new Set(titledElsewhere === null ? [] : [titledElsewhere]);
-  let matched = screen ? matchCodexTranscript(screen.text, candidates, scrutinized, new Map(), false, folderRollouts) : null;
-  if (matched === null && screen !== null) {
+  const tipped = screen !== null && hasVoiceTip(screen.text);
+  let matched = screen && !tipped ? matchCodexTranscript(screen.text, candidates, scrutinized, new Map(), false, folderRollouts) : null;
+  if (matched === null && screen !== null && !tipped) {
     const retried = await withoutStartedThreads(paneId, processes, screen.text, candidates, scrutinized, resumedPath, folderRollouts, home);
     if (retried !== null && "refused" in retried) {
       // the turn shown may be a conversation's of another folder (a resume through the picker replays the very
@@ -1331,6 +1340,10 @@ export async function codexTranscriptPath(paneId: string, cwd: string, home = de
       if (boundHere !== undefined && boundHere.path !== tied.found) boundRollouts.delete(paneId);
       return { path: tied.found, how: "inferred" };
     }
+  }
+  if (tipped) {
+    boundRollouts.delete(paneId);
+    return null;
   }
   const unsure = [...new Set([...boundNewer, ...(resumedPath !== null ? resumedNewer : [])])];
   if (unsure.length > 0) {
