@@ -333,6 +333,7 @@ export function matchCodexTranscript(screen: string, candidates: { path: string;
   const parsed = candidates.map(turnsOf);
   const footed = blocks ? null : footedAnswer(screen.slice(Math.max(0, screen.lastIndexOf("OpenAI Codex (v"))));
   const turn = footed === null ? null : footedTurnOwner(footed, candidates, displays, footerOwners);
+  if (footed !== null && footed.texts.length > 1 && turn === null) return null;
   const footedOwner = turn !== null && footed!.prompts.includes(collapsed(turn.asked)) && !turn.askedElsewhere(false)
     && footed!.texts.some((text) => collapsed(turn.answer) === collapsed(text) || !turn.askedElsewhere(true) && footedAnswerMatches(turn.answer, text)) ? turn.path : null;
   let shown: Said[] | undefined;

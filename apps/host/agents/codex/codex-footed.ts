@@ -65,12 +65,11 @@ export function footedTailTranscript(screen: string, candidates: { path: string;
 export function footedShortTranscript(screen: string, candidates: { path: string; text: string }[], owners: ReadonlySet<string>, whole: (path: string) => boolean = () => false): string | null {
   const footed = footedAnswer(footedView(screen.slice(Math.max(0, screen.lastIndexOf("OpenAI Codex (v")))));
   if (footed === null) return null;
-  const shown = footed.texts.map(alnum);
-  if (shown.every((text) => text === "") || footed.prompts.length === 0) return null;
   const weighed = candidates.filter((candidate) => !(turnless(candidate) && whole(candidate.path)));
   const turn = footedTurnOwner(footed, weighed, [], owners);
   if (turn === null || answerAnchor(turn.answer) !== null) return null;
-  if (!askedAsShown(turn.asked, footed.rows) || !footed.texts.some((text) => completedRowsMatch(turn.answer, text))) return null;
+  const shown = footed.texts.map(alnum);
+  if (!askedAsShown(turn.asked, footed.rows) || !footed.texts.some((text, at) => shown[at] !== "" && completedRowsMatch(turn.answer, text))) return null;
   if (turn.askedElsewhere(true)) return null;
   return weighed.some((candidate) => candidate.path !== turn.path && finishedOf(candidate).some((answer) => shown.includes(alnum(answer)))) ? null : turn.path;
 }
