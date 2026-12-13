@@ -32,8 +32,27 @@ test("matches a complete linked reply with a native background-terminal notice",
   expect(matchCodexTranscript(screen.replace("  1 background terminal running · /ps to view · /stop to close\n", ""), [candidate("own")])).toBe("own");
 });
 
+const tip = "  └ Tip: When voice is available, use /voice to start or stop a voice conversation.";
+const withTip = (reply: string) => screen.replace(/• The local[\s\S]*?to sign in\./, `• ${reply}\n${tip}`);
+
+test("a long reply and a literal voice tip compete for the same turn (#5564)", () => {
+  const reply = "The ridge survey followed the old trail across the northern slopes, where the team counted eleven cairns.";
+  const plain = candidate("own", reply);
+  const literal = candidate("other", `${reply}\n${tip.trim()}`);
+  expect(matchCodexTranscript(withTip(reply), [plain])).toBe("own");
+  expect(matchCodexTranscript(withTip(reply), [literal])).toBe("other");
+  expect(matchCodexTranscript(withTip(reply), [plain, literal])).toBeNull();
+  expect(matchCodexTranscript(withTip(reply), [plain, candidate("other", "A different result.")])).toBe("own");
+});
+
+test("a voice tip cannot supply the only letters of a short reply (#5564)", () => {
+  const punctuation = candidate("own", "...");
+  const owners = new Set(["own"]);
+  expect(footedShortTranscript(withTip("...").replace(`\n${tip}`, ""), [punctuation], owners)).toBeNull();
+  expect(footedShortTranscript(withTip("..."), [punctuation], owners)).toBeNull();
+});
+
 test("reads the finished reply above the Codex voice tip (#5564)", () => {
-  const tip = "  └ Tip: When voice is available, use /voice to start or stop a voice conversation.";
   const tipped = screen.replace("to sign in.", `to sign in.\n${tip}`);
   const own = candidate("own");
   const owners = new Set(["own"]);
