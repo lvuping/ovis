@@ -242,6 +242,13 @@ function piFooterLines(shown: string[]): number {
   // Windows names no foreground process to tell a live pi from the shell under its last screen: no status line there
   if (process.platform === "win32") return PI_FOOTER_LINES;
   const status = shown.at(-1) ?? "";
+  // OmO shows throughput and team status separately. Only count this pair over a
+  // recognizable footer: arbitrary output below a dialog must still bury its hint.
+  if (/^team:\S+:omo-\S*$/u.test(status) && /^TPS [\d.]+ tok\/s\. Cache hit [\d.]+%, [\d.]+s$/u.test(shown.at(-2) ?? "")) {
+    const meter = shown.at(-3) ?? "";
+    if (PI_FOLDER_LINE_RE.test(shown.at(-4) ?? "") && PI_STATS_LINE_RE.test(meter)) return PI_FOOTER_LINES + 2;
+    if (PI_FOLDER_LINE_RE.test(meter) && / • [\d.]+[kKmMbB]?\/[\d.]+[kKmMbB]? \([\d.]+%\)/u.test(meter)) return 3;
+  }
   const footer = PI_FOLDER_LINE_RE.test(shown.at(-3) ?? "") && PI_STATS_LINE_RE.test(shown.at(-2) ?? "");
   return footer && !PROMPT_LINE_RE.test(status) ? PI_FOOTER_LINES + 1 : PI_FOOTER_LINES;
 }
