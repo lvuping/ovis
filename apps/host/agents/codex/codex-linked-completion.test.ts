@@ -76,6 +76,7 @@ test("reads the finished reply above the Codex voice tip (#5564)", () => {
   expect(footedTailTranscript(clipped, [long], owners)).toBe("own");
   const literal = candidate("own", `The survey started at dawn. ${tail}\n${tip.trim()}`);
   expect(footedTailTranscript(clipped, [literal], owners)).toBe("own");
+  expect(matchCodexTranscript(clipped, [literal, candidate("other", tail)])).toBeNull();
   expect(footedTailTranscript(clipped, [literal, candidate("other", tail)], owners)).toBeNull();
   expect(footedTailTranscript(clipped, [long, candidate("other", tail)], owners)).toBeNull();
   expect(footedTailTranscript(clipped, [long, candidate("other", `${tail}\n${tip.trim()}`)], owners)).toBeNull();

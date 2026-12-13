@@ -3352,6 +3352,63 @@ describe("a Codex pane whose last answer the screen never shows whole binds only
     { type: "event_msg", payload: { type: "task_complete", turn_id: "turn-0", last_agent_message: reply } },
   ];
 
+  const voiceTip = "└ Tip: When voice is available, use /voice to start or stop a voice conversation.";
+  const tipPrompt = "Start the local development server.";
+  const linkedReply = "The local server is ready. [http://127.0.0.1:4317](http://127.0.0.1:4317) is the address.\n\nUse a development account to sign in.";
+  const tippedScreen = () => [...finishedTurn(tipPrompt, [
+    "• The local server is ready. http://127.0.0.1:4317 (http://127.0.0.1:4317) is the address.", "", "  Use a development account to sign in.", `  ${voiceTip}`,
+  ]), ...idle].join("\n");
+
+  heldIt("weighs a picked conversation that quotes the voice tip before caching a folder match (#5564)", async () => {
+    finishedRollout(path, thread, [[tipPrompt, linkedReply]]);
+    elsewhereThread(other, finishedRecords(tipPrompt, `${linkedReply}\n${voiceTip}`));
+    foreground = picker;
+    screen = tippedScreen();
+    await loaded(other);
+    await expect(paneTranscript(root, home, labelledSnapshot())).rejects.toMatchObject({ message: "no_session_path" });
+    expect(await codexOpenRollout(root, root, home)).toBeNull();
+  });
+
+  heldIt("keeps a unique linked reply above the voice tip with a different loaded peer (#5564)", async () => {
+    finishedRollout(path, thread, [[tipPrompt, linkedReply]]);
+    elsewhereThread(other, finishedRecords("What changed?", "The report is ready."));
+    foreground = picker;
+    screen = tippedScreen();
+    await loaded(thread, other);
+    expect(await resolve()).toBe(path);
+  });
+
+  const clippedTail = "The ridge survey followed the old trail across the northern slopes, where the team counted eleven cairns.";
+  const clippedTip = () => [`  ${clippedTail}`, `  ${voiceTip}`, "", footer, ...idle].join("\n");
+
+  heldIt("keeps a unique picked reply above the voice tip in a different folder (#5564)", async () => {
+    finishedRollout(path, thread, [["Unrelated", "No."]]);
+    const picked = elsewhereThread(other, finishedRecords(tipPrompt, clippedTail));
+    foreground = picker;
+    screen = [...finishedTurn(tipPrompt, [`• ${clippedTail}`, `  ${voiceTip}`]), ...idle].join("\n");
+    await loaded(other);
+    expect(await resolve()).toBe(picked);
+    expect(await codexOpenRollout(root, root, home)).toBeNull();
+  });
+
+  heldIt("refuses a visible suffix that also ends a clipped reply quoting the voice tip (#5564)", async () => {
+    finishedRollout(path, thread, [[tipPrompt, clippedTail]]);
+    conversationB([[tipPrompt, `The survey started at dawn. ${clippedTail}\n${voiceTip}`]]);
+    foreground = picker;
+    screen = clippedTip();
+    await loaded(threadB);
+    await expect(paneTranscript(root, home, labelledSnapshot())).rejects.toMatchObject({ message: "no_session_path" });
+  });
+
+  heldIt("keeps a unique clipped reply when an unrelated prompt quotes the voice tip (#5564)", async () => {
+    finishedRollout(path, thread, [[tipPrompt, `The survey started at dawn. ${clippedTail}`]]);
+    conversationB([[voiceTip, "Use the keyboard shortcut."]]);
+    foreground = picker;
+    screen = clippedTip();
+    await loaded(thread);
+    expect(await resolve()).toBe(path);
+  });
+
   it("binds an answer that ends in a fenced block under its bullet, whose fence line Codex does not draw", async () => {
     finishedRollout(path, thread, [[fencedPrompt, fenced]]);
     foreground = fresh(2147483520);
