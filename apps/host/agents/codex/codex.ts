@@ -1077,7 +1077,8 @@ async function lastTurnConversation(paneId: string, processes: string, screen: s
       const others = store.beside.map((path) => historyTailWithLead(path, 1024 * 1024, home));
       const every = [...candidates, ...store.beside.map((path, at) => ({ path, text: others[at]!.text }))].map(withCutPrompt);
       if (hasVoiceTip(view)) {
-        const complete = matchCodexTranscript(view, every.filter((candidate) => !onlyStarted(candidate)));
+        // A reply can quote a hook. Removing it can join two fragments into another conversation's complete answer.
+        const complete = matchCodexTranscript(footedView(screen, { keepHooks: true }), every.filter((candidate) => !onlyStarted(candidate)));
         if (complete !== null) return complete;
       }
       const short = footedShortTranscript(screen, every, owners, whole);

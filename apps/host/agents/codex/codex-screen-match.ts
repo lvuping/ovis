@@ -492,14 +492,14 @@ const HINT_ROW = /^\s*(?:←|\?\s+for\b)/;
  * reads as a shorter answer, which binds nothing by itself (the conversation that gave the whole answer was asked
  * the prompt shown, and keeps any other from owning the turn: footedTurnOwner).
  */
-export function footedView(screen: string): string {
+export function footedView(screen: string, { keepHooks = false } = {}): string {
   const lines = screen.split("\n");
   let composer = -1;
   for (let at = lines.length - 1; at >= 0; at--) if (/^[›»]/.test(lines[at]!)) { composer = at; break; }
   const kept: string[] = [];
   for (let at = 0; at < lines.length; at++) {
     if (composer >= 0 && at > composer && HINT_ROW.test(lines[at]!)) continue;
-    if (!HOOK_ROW.test(lines[at]!)) { kept.push(lines[at]!); continue; }
+    if (keepHooks || !HOOK_ROW.test(lines[at]!)) { kept.push(lines[at]!); continue; }
     while (at + 1 < lines.length && lines[at + 1]!.trim() !== "") at++;
     if (at + 1 < lines.length) at++;
   }
