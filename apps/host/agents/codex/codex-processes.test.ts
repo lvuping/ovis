@@ -3376,6 +3376,8 @@ describe("a Codex pane whose last answer the screen never shows whole binds only
     screen = tippedScreen();
     await loaded(thread, other);
     expect(await resolve()).toBe(path);
+    screen = screen.replace("? for shortcuts", "? for shortcu");
+    expect(await resolve()).toBe(path);
   });
 
   const clippedTail = "The ridge survey followed the old trail across the northern slopes, where the team counted eleven cairns.";
@@ -3389,6 +3391,20 @@ describe("a Codex pane whose last answer the screen never shows whole binds only
     await loaded(other);
     expect(await resolve()).toBe(picked);
     expect(await codexOpenRollout(root, root, home)).toBeNull();
+  });
+
+  for (const quoted of [false, true]) heldIt(`keeps a hook-shaped paragraph in a picked reply above a ${quoted ? "quoted" : "native"} voice tip (#5564)`, async () => {
+    const prompt = "Quote the survey notes and any status messages in full.";
+    const first = "The ridge survey followed the old trail";
+    const last = "across the northern slopes, where the team counted eleven cairns.";
+    const hook = "↳ Hook · Stop completed";
+    finishedRollout(path, thread, [[prompt, `${first}\n\n${last}`]]);
+    const picked = `${first}\n\n${hook}\nextra\n\n${last}`;
+    elsewhereThread(other, finishedRecords(prompt, quoted ? `${picked}\n${voiceTip}` : picked));
+    foreground = picker;
+    screen = [...finishedTurn(prompt, [`• ${first}`, "", `  ${hook}`, "  extra", "", `  ${last}`, `  ${voiceTip}`]), ...idle].join("\n");
+    await loaded(other);
+    await expect(paneTranscript(root, home, labelledSnapshot())).rejects.toMatchObject({ message: "no_session_path" });
   });
 
   heldIt("refuses a visible suffix that also ends a clipped reply quoting the voice tip (#5564)", async () => {
